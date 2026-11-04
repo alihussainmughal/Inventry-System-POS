@@ -1,0 +1,19 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function admin() { return request.auth != null && request.auth.token.admin == true; }
+    function amount(v) { return v is int && v >= 0; }
+    function base() { return request.resource.data.createdAt is timestamp && request.resource.data.updatedAt is timestamp; }
+    match /settings/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.nextInvoiceNo is int && request.resource.data.nextInvoiceNo > 0; }
+    match /categories/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.name is string; }
+    match /products/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.name is string && amount(request.resource.data.purchasePrice) && amount(request.resource.data.salePrice) && request.resource.data.stockQty is number && request.resource.data.isActive is bool; }
+    match /customers/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.name is string && request.resource.data.balance is int && request.resource.data.openingBalance is int; }
+    match /invoices/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.date is timestamp && request.resource.data.lines is list && request.resource.data.lines.size() > 0 && amount(request.resource.data.total) && amount(request.resource.data.amountPaid) && amount(request.resource.data.balanceDue); }
+    match /ledgerEntries/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.date is timestamp && request.resource.data.customerId is string && amount(request.resource.data.debit) && amount(request.resource.data.credit); }
+    match /stockMovements/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && request.resource.data.qtyChange is number && request.resource.data.date is timestamp; }
+    match /expenses/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && amount(request.resource.data.amount) && request.resource.data.date is timestamp; }
+    match /purchases/{id} { allow read, delete: if admin(); allow create, update: if admin() && base() && amount(request.resource.data.total) && amount(request.resource.data.paidAmount) && request.resource.data.date is timestamp; }
+    match /auditLogs/{id} { allow read: if admin(); allow create: if admin() && base() && request.resource.data.at is timestamp && request.resource.data.actorId == request.auth.uid; }
+    match /{document=**} { allow read, write: if false; }
+  }
+}
