@@ -3,7 +3,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds, type RulesTestE
 import { readFileSync } from 'node:fs';
 import { doc, getDoc, setDoc, Timestamp } from 'firebase/firestore';
 let env: RulesTestEnvironment;
-beforeAll(async()=>{env=await initializeTestEnvironment({projectId:'demo-shop-pos',firestore:{host:'127.0.0.1',port:8080,rules:readFileSync('firestore.rules','utf8')}});});
+beforeAll(async()=>{env=await initializeTestEnvironment({projectId:'demo-shop-pos-rules',firestore:{host:'127.0.0.1',port:8080,rules:readFileSync('firestore.rules','utf8')}});await env.clearFirestore();});
 afterAll(async()=>{await env.cleanup();});
 const product={name:'Test filter',purchasePrice:100,salePrice:200,stockQty:5,isActive:true,createdAt:Timestamp.now(),updatedAt:Timestamp.now()};
 describe('admin-only Firestore rules',()=>{

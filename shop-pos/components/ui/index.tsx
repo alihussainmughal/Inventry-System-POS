@@ -1,10 +1,10 @@
 'use client';
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, Ref } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import { X, Search, Pencil, PackageOpen } from 'lucide-react';
 import { cn } from '@/lib/utils';
 export function Button({ className, variant = 'primary', ...props }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'ghost' | 'danger' }) { return <button className={cn('btn', `btn-${variant}`, className)} {...props} />; }
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) { return <input className={cn('input', className)} {...props} />; }
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) { return <input className={cn('input', className)} {...props} />; }
 export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) { return <select className={cn('input select', className)} {...props}>{children}</select>; }
 export function Field({ label, error, children }: { label: string; error?: string; children: ReactNode }) { return <label className="field"><span>{label}</span>{children}{error && <span className="field-error" role="alert">{error}</span>}</label>; }
 export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'green' | 'red' | 'amber' | 'blue' }) { return <span className={`badge badge-${tone}`}>{children}</span>; }
