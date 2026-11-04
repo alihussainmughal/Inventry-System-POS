@@ -1,15 +1,236 @@
 'use client';
+import { t } from '@/lib/i18n';
 import { useState } from 'react';
 import Link from 'next/link';
-import { ArrowLeft,Plus,Printer,Download,Phone,MapPin,Pencil } from 'lucide-react';
+import { ArrowLeft, Plus, Printer, Download, Phone, MapPin, Pencil } from 'lucide-react';
 import Papa from 'papaparse';
-import { PageHeading,Button,Input,EditButton,Skeleton,Empty,Badge } from '@/components/ui';
-import { useRecord,useRecords } from '@/lib/hooks/use-records';
+import { PageHeading, Button, Input, EditButton, Skeleton, Empty, Badge } from '@/components/ui';
+import { useRecord, useRecords } from '@/lib/hooks/use-records';
 import { openEditor } from '@/lib/editor-registry';
-import { formatPKR,rupees } from '@/lib/money';
-import { dateKey,displayDate,monthKey } from '@/lib/dates';
+import { formatPKR, rupees } from '@/lib/money';
+import { dateKey, displayDate, monthKey } from '@/lib/dates';
 import { statement } from '@/lib/calc/balances';
 import { InvoicesTable } from '@/components/pos/invoices-page';
-import { Edited,LoadError } from '@/components/shared/record-utils';
+import { Edited, LoadError } from '@/components/shared/record-utils';
 import { download } from '@/lib/utils';
-export function CustomerDetail({id}:{id:string}){const {record:customer,loading,error}=useRecord('customers',id);const ledger=useRecords('ledgerEntries',{customerId:id,direction:'asc'});const invoices=useRecords('invoices',{customerId:id});const [tab,setTab]=useState('ledger');const [from,setFrom]=useState(`${monthKey()}-01`);const [to,setTo]=useState(dateKey());const all=statement(ledger.records);const entries=all.filter(e=>(!from||dateKey(e.date)>=from)&&(!to||dateKey(e.date)<=to));const broughtForward=all.filter(e=>from&&dateKey(e.date)<from).at(-1)?.runningBalance||0;if(loading)return <Skeleton/>;if(!customer)return <Empty title="Customer not found" text={error||'This customer may have been deleted.'}/>;return <><Link className="back-link no-print" href="/customers"><ArrowLeft size={13}/>All customers</Link><PageHeading eyebrow="CUSTOMER ACCOUNT" title={customer.name} description={customer.notes||'Purchase history, payments and a complete ledger.'} action={<><Button variant="secondary" onClick={()=>openEditor('customer',id)}><Pencil size={14}/>Edit customer</Button><Button onClick={()=>openEditor('ledger',undefined,id)}><Plus size={15}/>Receive payment</Button></>}/><div className="customer-summary"><div><span className="customer-avatar large">{customer.name.slice(0,1)}</span><div><h3>{customer.name} <Edited record={customer}/></h3><p><Phone size={11}/> {customer.phone||'No phone'} <MapPin size={11}/> {customer.address||'No address'}</p></div></div><div className="customer-balance"><small>Current balance</small><h2 className={customer.balance>0?'text-red':'text-green'}>{formatPKR(customer.balance)}</h2><small>{customer.balance>0?'Customer owes the shop':customer.balance<0?'Credit with the shop':'All settled'}</small></div></div><LoadError error={ledger.error||invoices.error}/><div className="panel"><div className="tabs no-print"><button className={tab==='ledger'?'active':''} onClick={()=>setTab('ledger')}>Ledger statement</button><button className={tab==='purchases'?'active':''} onClick={()=>setTab('purchases')}>Purchase history <span className="count-pill">{invoices.records.length}</span></button></div>{tab==='ledger'?<><div className="toolbar no-print"><label className="date-label">From<Input type="date" value={from} onChange={e=>setFrom(e.target.value)}/></label><label className="date-label">To<Input type="date" value={to} onChange={e=>setTo(e.target.value)}/></label><Button variant="ghost" onClick={()=>{setFrom('');setTo('');}}>All dates</Button><div className="spacer"/><Button variant="secondary" onClick={()=>window.print()}><Printer size={14}/>Print / PDF</Button><Button variant="secondary" onClick={()=>download(`${customer.name}-statement.csv`,Papa.unparse(entries.map(e=>({date:dateKey(e.date),description:e.note,type:e.type,debit:rupees(e.debit),credit:rupees(e.credit),runningBalance:rupees(e.runningBalance)}))),'text/csv')}><Download size={14}/>CSV</Button></div><div className="statement-opening"><span>Balance brought forward {from&&`· before ${from}`}</span><strong>{formatPKR(broughtForward)}</strong></div>{ledger.loading?<Skeleton/>:entries.length?<div className="table-scroll"><table><thead><tr><th>Date</th><th>Description</th><th>Debit</th><th>Credit</th><th>Running balance</th><th/></tr></thead><tbody>{entries.map(e=><tr key={e.id}><td>{displayDate(e.date)}</td><td><button className="record-link" onClick={()=>openEditor('ledger',e.id)}><strong>{e.note||e.type}</strong></button><span className="subtext"><Badge tone={e.type==='payment'?'green':'neutral'}>{e.type}</Badge> {e.mode||''} <Edited record={e}/></span></td><td className="money">{e.debit?formatPKR(e.debit):'—'}</td><td className="money text-green">{e.credit?formatPKR(e.credit):'—'}</td><td className="money"><strong className={e.runningBalance>0?'text-red':''}>{formatPKR(e.runningBalance)}</strong></td><td><EditButton label={`Edit ledger entry ${e.note||e.type}`} onClick={()=>openEditor('ledger',e.id)}/></td></tr>)}</tbody></table></div>:<Empty title="No entries in this period" text="Change the date range or record a payment."/>}<div className="table-footer"><span>{entries.length} ledger entries · All amounts in PKR</span><Button variant="ghost" onClick={()=>openEditor('ledger',undefined,id)}>+ Payment or adjustment</Button></div></>:invoices.loading?<Skeleton/>:invoices.records.length?<InvoicesTable records={invoices.records}/>:<Empty title="No purchases yet" text="Attach this customer to an invoice to start their purchase history."/>}</div></>;}
+export function CustomerDetail({ id }: { id: string }) {
+  const { record: customer, loading, error } = useRecord('customers', id);
+  const ledger = useRecords('ledgerEntries', { customerId: id, direction: 'asc' });
+  const invoices = useRecords('invoices', { customerId: id });
+  const [tab, setTab] = useState('ledger');
+  const [from, setFrom] = useState(`${monthKey()}-01`);
+  const [to, setTo] = useState(dateKey());
+  const all = statement(ledger.records);
+  const entries = all.filter(
+    (e) => (!from || dateKey(e.date) >= from) && (!to || dateKey(e.date) <= to),
+  );
+  const broughtForward =
+    all.filter((e) => from && dateKey(e.date) < from).at(-1)?.runningBalance || 0;
+  if (loading) return <Skeleton />;
+  if (!customer)
+    return (
+      <Empty
+        title={t.copy.customer_not_found}
+        text={error || 'This customer may have been deleted.'}
+      />
+    );
+  return (
+    <>
+      <Link className="back-link no-print" href="/customers">
+        <ArrowLeft size={13} />
+        {t.copy.all_customers}
+      </Link>
+      <PageHeading
+        eyebrow={t.copy.customer_account}
+        title={customer.name}
+        description={customer.notes || 'Purchase history, payments and a complete ledger.'}
+        action={
+          <>
+            <Button variant="secondary" onClick={() => openEditor('customer', id)}>
+              <Pencil size={14} />
+              {t.copy.edit_customer}
+            </Button>
+            <Button onClick={() => openEditor('ledger', undefined, id)}>
+              <Plus size={15} />
+              {t.copy.receive_payment}
+            </Button>
+          </>
+        }
+      />
+      <div className="customer-summary">
+        <div>
+          <span className="customer-avatar large">{customer.name.slice(0, 1)}</span>
+          <div>
+            <h3>
+              {customer.name} <Edited record={customer} />
+            </h3>
+            <p>
+              <Phone size={11} /> {customer.phone || 'No phone'} <MapPin size={11} />{' '}
+              {customer.address || 'No address'}
+            </p>
+          </div>
+        </div>
+        <div className="customer-balance">
+          <small>{t.copy.current_balance}</small>
+          <h2 className={customer.balance > 0 ? 'text-red' : 'text-green'}>
+            {formatPKR(customer.balance)}
+          </h2>
+          <small>
+            {customer.balance > 0
+              ? 'Customer owes the shop'
+              : customer.balance < 0
+                ? 'Credit with the shop'
+                : 'All settled'}
+          </small>
+        </div>
+      </div>
+      <LoadError error={ledger.error || invoices.error} />
+      <div className="panel">
+        <div className="tabs no-print">
+          <button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')}>
+            {t.copy.ledger_statement}
+          </button>
+          <button
+            className={tab === 'purchases' ? 'active' : ''}
+            onClick={() => setTab('purchases')}
+          >
+            {t.copy.purchase_history}
+            <span className="count-pill">{invoices.records.length}</span>
+          </button>
+        </div>
+        {tab === 'ledger' ? (
+          <>
+            <div className="toolbar no-print">
+              <label className="date-label">
+                {t.copy.from}
+                <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+              </label>
+              <label className="date-label">
+                {t.copy.to}
+                <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+              </label>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setFrom('');
+                  setTo('');
+                }}
+              >
+                {t.copy.all_dates}
+              </Button>
+              <div className="spacer" />
+              <Button variant="secondary" onClick={() => window.print()}>
+                <Printer size={14} />
+                {t.copy.print_pdf}
+              </Button>
+              <Button
+                variant="secondary"
+                onClick={() =>
+                  download(
+                    `${customer.name}-statement.csv`,
+                    Papa.unparse(
+                      entries.map((e) => ({
+                        date: dateKey(e.date),
+                        description: e.note,
+                        type: e.type,
+                        debit: rupees(e.debit),
+                        credit: rupees(e.credit),
+                        runningBalance: rupees(e.runningBalance),
+                      })),
+                    ),
+                    'text/csv',
+                  )
+                }
+              >
+                <Download size={14} />
+                {t.copy.csv}
+              </Button>
+            </div>
+            <div className="statement-opening">
+              <span>
+                {t.copy.balance_brought_forward}
+                {from && `· before ${from}`}
+              </span>
+              <strong>{formatPKR(broughtForward)}</strong>
+            </div>
+            {ledger.loading ? (
+              <Skeleton />
+            ) : entries.length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t.copy.date}</th>
+                      <th>{t.copy.description}</th>
+                      <th>{t.copy.debit}</th>
+                      <th>{t.copy.credit}</th>
+                      <th>{t.copy.running_balance}</th>
+                      <th />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {entries.map((e) => (
+                      <tr key={e.id}>
+                        <td>{displayDate(e.date)}</td>
+                        <td>
+                          <button
+                            className="record-link"
+                            onClick={() => openEditor('ledger', e.id)}
+                          >
+                            <strong>{e.note || e.type}</strong>
+                          </button>
+                          <span className="subtext">
+                            <Badge tone={e.type === 'payment' ? 'green' : 'neutral'}>
+                              {e.type}
+                            </Badge>{' '}
+                            {e.mode || ''} <Edited record={e} />
+                          </span>
+                        </td>
+                        <td className="money">{e.debit ? formatPKR(e.debit) : '—'}</td>
+                        <td className="money text-green">{e.credit ? formatPKR(e.credit) : '—'}</td>
+                        <td className="money">
+                          <strong className={e.runningBalance > 0 ? 'text-red' : ''}>
+                            {formatPKR(e.runningBalance)}
+                          </strong>
+                        </td>
+                        <td>
+                          <EditButton
+                            label={`Edit ledger entry ${e.note || e.type}`}
+                            onClick={() => openEditor('ledger', e.id)}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <Empty
+                title={t.copy.no_entries_in_this_period}
+                text="Change the date range or record a payment."
+              />
+            )}
+            <div className="table-footer">
+              <span>
+                {entries.length}
+                {t.copy.ledger_entries_all_amounts_in_pkr}
+              </span>
+              <Button variant="ghost" onClick={() => openEditor('ledger', undefined, id)}>
+                {t.copy.payment_or_adjustment}
+              </Button>
+            </div>
+          </>
+        ) : invoices.loading ? (
+          <Skeleton />
+        ) : invoices.records.length ? (
+          <InvoicesTable records={invoices.records} />
+        ) : (
+          <Empty
+            title={t.copy.no_purchases_yet}
+            text="Attach this customer to an invoice to start their purchase history."
+          />
+        )}
+      </div>
+    </>
+  );
+}

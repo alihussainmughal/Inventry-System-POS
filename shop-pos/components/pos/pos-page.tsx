@@ -1,31 +1,385 @@
 'use client';
-import { useCallback,useEffect,useMemo,useRef,useState } from 'react';
-import { Search,Package,Plus,Pause,ShoppingBag,ArrowRight,Clock3,Trash2 } from 'lucide-react';
+import { t } from '@/lib/i18n';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Search,
+  Package,
+  Plus,
+  Pause,
+  ShoppingBag,
+  ArrowRight,
+  Clock3,
+  Trash2,
+} from 'lucide-react';
 import { toast } from 'sonner';
-import { PageHeading,Button,Input,Badge,Empty,Modal,Skeleton } from '@/components/ui';
-import { useProducts,useShop } from '@/lib/hooks/use-records';
-import { CartLines,CustomerPicker,PaymentFields,productLine } from './invoice-fields';
+import { PageHeading, Button, Input, Badge, Empty, Modal, Skeleton } from '@/components/ui';
+import { useProducts, useShop } from '@/lib/hooks/use-records';
+import { CartLines, CustomerPicker, PaymentFields, productLine } from './invoice-fields';
 import { Receipt } from './receipt';
 import { formatPKR } from '@/lib/money';
-import { lineTotals } from '@/lib/calc/invoices';
+import { invoicePreview } from '@/lib/calc/summaries';
 import { quantities } from '@/lib/calc/stock';
 import { saveInvoice } from '@/lib/services/invoices';
-import { invoiceSchema,type InvoiceForm } from '@/lib/validators';
+import { invoiceSchema, type InvoiceForm } from '@/lib/validators';
 import type { Product } from '@/lib/types';
 import { message } from '@/lib/utils';
 import { openEditor } from '@/lib/editor-registry';
 import { useAuth } from '@/components/shared/auth-provider';
-const newSale=():InvoiceForm=>({date:new Date(),customerId:null,customerName:'Walk-in customer',lines:[],paymentMode:'cash',amountPaid:0,raastRef:'',note:''});
-interface Held {id:string;name:string;cart:InvoiceForm;}
-export function PosPage(){const {records,loading,error}=useProducts();const shop=useShop();const {user}=useAuth();const [cart,setCart]=useState<InvoiceForm>(newSale);const [search,setSearch]=useState('');const [category,setCategory]=useState('All parts');const [busy,setBusy]=useState(false);const [receiptId,setReceiptId]=useState<string|null>(null);const [held,setHeld]=useState<Held[]>([]);const [showHeld,setShowHeld]=useState(false);const [saveError,setSaveError]=useState('');const [tendered,setTendered]=useState(false);const searchRef=useRef<HTMLInputElement>(null);const storageKey=`motorco-held-${user?.uid}`;
- useEffect(()=>{try{const raw=localStorage.getItem(storageKey);if(raw){const parsed=JSON.parse(raw) as Held[];const valid=parsed.map(h=>({...h,cart:invoiceSchema.parse({...h.cart,date:new Date(h.cart.date)})}));queueMicrotask(()=>setHeld(valid));}}catch{toast.error('Could not restore held carts. Stored data was invalid.');}},[storageKey]);
- const updateHeld=(next:Held[])=>{localStorage.setItem(storageKey,JSON.stringify(next));setHeld(next);};
- const active=records.filter(p=>p.isActive);const categories=['All parts',...new Set(active.map(p=>p.category))];const visible=active.filter(p=>(category==='All parts'||p.category===category)&&`${p.name} ${p.sku}`.toLowerCase().includes(search.toLowerCase()));let subtotal=0,total=0;for(const line of cart.lines){try{const c=lineTotals(line);subtotal+=c.subtotal;total+=c.total;}catch{}}
- const effectiveCart=useMemo(()=>({...cart,amountPaid:!tendered&&cart.paymentMode!=='credit'?total:cart.amountPaid}),[cart,tendered,total]);
- const checkout=useCallback(async()=>{if(busy)return;try{setBusy(true);setSaveError('');const invoice=await saveInvoice(effectiveCart);setReceiptId(invoice.id);toast.success(`Invoice ${invoice.invoiceNo} saved.`);}catch(error){setSaveError(message(error));}finally{setBusy(false);}},[busy,effectiveCart]);
- useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==='F2'){e.preventDefault();searchRef.current?.focus();}if(e.key==='F9'&&!receiptId){e.preventDefault();void checkout();}};window.addEventListener('keydown',key);return()=>window.removeEventListener('keydown',key);},[checkout,receiptId]);
- function add(p:Product){setCart(old=>{const index=old.lines.findIndex(l=>l.productId===p.id);return {...old,lines:index<0?[...old.lines,productLine(p)]:old.lines.map((l,i)=>i===index?{...l,qty:l.qty+1}:l)};});setSearch('');searchRef.current?.focus();}
- const needed=quantities(cart.lines);const shortages=records.filter(p=>(needed[p.id]||0)>p.stockQty&&needed[p.id]);
- if(receiptId)return <Receipt id={receiptId} onNew={()=>{setCart(newSale());setTendered(false);setReceiptId(null);setSaveError('');}}/>;
- return <><PageHeading eyebrow="THE SALES COUNTER" title="Point of sale" description="Find a part, build a cart, and you’re ready to go." action={<Button variant="secondary" onClick={()=>setShowHeld(true)}><Clock3 size={15}/>Held carts <Badge>{held.length}</Badge></Button>}/><div className="pos-layout"><section className="pos-catalog"><div className="pos-search"><Search size={20}/><Input ref={searchRef} autoFocus aria-label="Scan barcode or search products" placeholder="Scan a barcode or search name / SKU…" value={search} onChange={e=>setSearch(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&visible[0]){e.preventDefault();add(visible.find(p=>p.sku.toLowerCase()===search.toLowerCase())||visible[0]);}}}/><kbd>F2</kbd></div><div className="category-chips">{categories.map(c=><button className={category===c?'selected':''} onClick={()=>setCategory(c)} key={c}>{c}</button>)}</div><div className="catalog-caption"><span>{visible.length} products available</span><button onClick={()=>openEditor('product')}><Plus size={12}/>Add product</button></div>{error&&<p className="error-banner">{error}</p>}{loading?<Skeleton/>:visible.length?<div className="product-grid">{visible.map(p=><div className="product-card" key={p.id}><div className="product-card-top"><span className="part-art"><Package size={30} strokeWidth={1.3}/></span><button className="add-product" aria-label={`Add ${p.name} to cart`} onClick={()=>add(p)}><Plus size={16}/></button></div><span className="product-category">{p.category}</span><button className="record-link" onClick={()=>openEditor('product',p.id)}><h3>{p.name}</h3></button><small>{p.sku}</small><div className="product-card-bottom"><strong>{formatPKR(p.salePrice)}</strong><span className={p.stockQty<=p.lowStockThreshold?'low':''}>{p.stockQty} in stock</span></div></div>)}</div>:<Empty title="No matching products" text="Try a product name or part number."/>}</section><aside className="cart panel"><div className="panel-header"><h2><ShoppingBag size={17}/>Current sale <span className="count-pill">{cart.lines.length}</span></h2><Button variant="ghost" disabled={!cart.lines.length} onClick={()=>{updateHeld([...held,{id:crypto.randomUUID(),name:cart.customerName,cart:effectiveCart}]);setCart(newSale());setTendered(false);toast.success('Cart held. Resume it any time.');}}><Pause size={14}/>Hold</Button></div><div className="cart-customer"><CustomerPicker value={cart.customerId} onChange={(id,name)=>setCart(v=>({...v,customerId:id,customerName:name}))}/></div>{cart.lines.length?<CartLines lines={cart.lines} onChange={lines=>setCart(v=>({...v,lines}))}/>:<Empty title="Your cart is ready" text="Add a product from the left to start a sale."/>}<div className="cart-checkout">{shortages.length>0&&<div className="warning-banner">{shortages.map(p=>p.name).join(', ')} will fall below zero.{shop.allowNegativeStock?' Negative stock is allowed.':' Checkout requires more stock.'}</div>}<div className="invoice-totals"><div><span>Subtotal</span><strong>{formatPKR(subtotal)}</strong></div><div><span>Discount</span><span>− {formatPKR(subtotal-total)}</span></div><div className="grand-total"><span>Total</span><strong>{formatPKR(total)}</strong></div></div><PaymentFields value={effectiveCart} total={total} onChange={patch=>{if('amountPaid'in patch)setTendered(true);setCart(v=>({...v,...patch}));}}/>{saveError&&<p className="error-banner" role="alert">{saveError}</p>}<Button className="checkout-button" disabled={busy||!cart.lines.length} onClick={()=>void checkout()}>{busy?'Completing sale…':'Complete sale'}<span>{formatPKR(total)} <ArrowRight size={16}/></span></Button><div className="checkout-hint">F9 to checkout · All changes saved together</div></div></aside></div><Modal open={showHeld} onOpenChange={setShowHeld} title="Held carts" description="Resume a saved cart. Your current cart will be held automatically.">{held.length?held.map(h=><div className="held-row" key={h.id}><div><strong>{h.name}</strong><p>{h.cart.lines.length} items</p></div><Button variant="secondary" onClick={()=>{let next=held.filter(x=>x.id!==h.id);if(cart.lines.length)next=[...next,{id:crypto.randomUUID(),name:cart.customerName,cart:effectiveCart}];updateHeld(next);setCart(h.cart);setTendered(true);setShowHeld(false);}}>Resume</Button><button className="icon-btn" aria-label={`Remove held cart for ${h.name}`} onClick={()=>updateHeld(held.filter(x=>x.id!==h.id))}><Trash2 size={14}/></button></div>):<Empty title="No held carts" text="Hold a sale to come back to it later."/>}</Modal></>;
+const newSale = (): InvoiceForm => ({
+  date: new Date(),
+  customerId: null,
+  customerName: 'Walk-in customer',
+  lines: [],
+  paymentMode: 'cash',
+  amountPaid: 0,
+  raastRef: '',
+  note: '',
+});
+interface Held {
+  id: string;
+  name: string;
+  cart: InvoiceForm;
+}
+export function PosPage() {
+  const { records, loading, error } = useProducts();
+  const shop = useShop();
+  const { user } = useAuth();
+  const [cart, setCart] = useState<InvoiceForm>(newSale);
+  const [search, setSearch] = useState('');
+  const [category, setCategory] = useState('All parts');
+  const [busy, setBusy] = useState(false);
+  const [receiptId, setReceiptId] = useState<string | null>(null);
+  const [held, setHeld] = useState<Held[]>([]);
+  const [showHeld, setShowHeld] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [tendered, setTendered] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const storageKey = `motorco-held-${user?.uid}`;
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(storageKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as Held[];
+        const valid = parsed.map((h) => ({
+          ...h,
+          cart: invoiceSchema.parse({ ...h.cart, date: new Date(h.cart.date) }),
+        }));
+        queueMicrotask(() => setHeld(valid));
+      }
+    } catch {
+      toast.error('Could not restore held carts. Stored data was invalid.');
+    }
+  }, [storageKey]);
+  const updateHeld = (next: Held[]) => {
+    localStorage.setItem(storageKey, JSON.stringify(next));
+    setHeld(next);
+  };
+  const active = records.filter((p) => p.isActive);
+  const categories = ['All parts', ...new Set(active.map((p) => p.category))];
+  const visible = active.filter(
+    (p) =>
+      (category === 'All parts' || p.category === category) &&
+      `${p.name} ${p.sku}`.toLowerCase().includes(search.toLowerCase()),
+  );
+  const { subtotal, total } = invoicePreview(cart.lines);
+  const effectiveCart = useMemo(
+    () => ({
+      ...cart,
+      amountPaid: !tendered && cart.paymentMode !== 'credit' ? total : cart.amountPaid,
+    }),
+    [cart, tendered, total],
+  );
+  const checkout = useCallback(async () => {
+    if (busy) return;
+    try {
+      setBusy(true);
+      setSaveError('');
+      const invoice = await saveInvoice(effectiveCart);
+      setReceiptId(invoice.id);
+      toast.success(`Invoice ${invoice.invoiceNo} saved.`);
+    } catch (error) {
+      setSaveError(message(error));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, effectiveCart]);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
+      if (e.key === 'F9' && !receiptId) {
+        e.preventDefault();
+        void checkout();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [checkout, receiptId]);
+  function add(p: Product) {
+    setCart((old) => {
+      const index = old.lines.findIndex((l) => l.productId === p.id);
+      return {
+        ...old,
+        lines:
+          index < 0
+            ? [...old.lines, productLine(p)]
+            : old.lines.map((l, i) => (i === index ? { ...l, qty: l.qty + 1 } : l)),
+      };
+    });
+    setSearch('');
+    searchRef.current?.focus();
+  }
+  const needed = quantities(cart.lines);
+  const shortages = records.filter((p) => (needed[p.id] || 0) > p.stockQty && needed[p.id]);
+  if (receiptId)
+    return (
+      <Receipt
+        id={receiptId}
+        onNew={() => {
+          setCart(newSale());
+          setTendered(false);
+          setReceiptId(null);
+          setSaveError('');
+        }}
+      />
+    );
+  return (
+    <>
+      <PageHeading
+        eyebrow={t.copy.the_sales_counter}
+        title={t.copy.point_of_sale}
+        description={t.copy.find_a_part_build_a_cart_and_you_re_ready_to_go}
+        action={
+          <Button variant="secondary" onClick={() => setShowHeld(true)}>
+            <Clock3 size={15} />
+            {t.copy.held_carts}
+            <Badge>{held.length}</Badge>
+          </Button>
+        }
+      />
+      <div className="pos-layout">
+        <section className="pos-catalog">
+          <div className="pos-search">
+            <Search size={20} />
+            <Input
+              ref={searchRef}
+              autoFocus
+              aria-label={t.copy.scan_barcode_or_search_products}
+              placeholder={t.copy.scan_a_barcode_or_search_name_sku}
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && visible[0]) {
+                  e.preventDefault();
+                  add(
+                    visible.find((p) => p.sku.toLowerCase() === search.toLowerCase()) || visible[0],
+                  );
+                }
+              }}
+            />
+            <kbd>{t.copy.f2}</kbd>
+          </div>
+          <div className="category-chips">
+            {categories.map((c) => (
+              <button
+                className={category === c ? 'selected' : ''}
+                onClick={() => setCategory(c)}
+                key={c}
+              >
+                {c}
+              </button>
+            ))}
+          </div>
+          <div className="catalog-caption">
+            <span>
+              {visible.length}
+              {t.copy.products_available}
+            </span>
+            <button onClick={() => openEditor('product')}>
+              <Plus size={12} />
+              {t.copy.add_product}
+            </button>
+          </div>
+          {error && <p className="error-banner">{error}</p>}
+          {loading ? (
+            <Skeleton />
+          ) : visible.length ? (
+            <div className="product-grid">
+              {visible.map((p) => (
+                <div className="product-card" key={p.id}>
+                  <div className="product-card-top">
+                    <span className="part-art">
+                      <Package size={30} strokeWidth={1.3} />
+                    </span>
+                    <button
+                      className="add-product"
+                      aria-label={`Add ${p.name} to cart`}
+                      onClick={() => add(p)}
+                    >
+                      <Plus size={16} />
+                    </button>
+                  </div>
+                  <span className="product-category">{p.category}</span>
+                  <button className="record-link" onClick={() => openEditor('product', p.id)}>
+                    <h3>{p.name}</h3>
+                  </button>
+                  <small>{p.sku}</small>
+                  <div className="product-card-bottom">
+                    <strong>{formatPKR(p.salePrice)}</strong>
+                    <span className={p.stockQty <= p.lowStockThreshold ? 'low' : ''}>
+                      {p.stockQty}
+                      {t.copy.in_stock}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <Empty title={t.copy.no_matching_products} text="Try a product name or part number." />
+          )}
+        </section>
+        <aside className="cart panel">
+          <div className="panel-header">
+            <h2>
+              <ShoppingBag size={17} />
+              {t.copy.current_sale}
+              <span className="count-pill">{cart.lines.length}</span>
+            </h2>
+            <Button
+              variant="ghost"
+              disabled={!cart.lines.length}
+              onClick={() => {
+                updateHeld([
+                  ...held,
+                  { id: crypto.randomUUID(), name: cart.customerName, cart: effectiveCart },
+                ]);
+                setCart(newSale());
+                setTendered(false);
+                toast.success('Cart held. Resume it any time.');
+              }}
+            >
+              <Pause size={14} />
+              {t.copy.hold}
+            </Button>
+          </div>
+          <div className="cart-customer">
+            <CustomerPicker
+              value={cart.customerId}
+              onChange={(id, name) =>
+                setCart((v) => ({ ...v, customerId: id, customerName: name }))
+              }
+            />
+          </div>
+          {cart.lines.length ? (
+            <CartLines lines={cart.lines} onChange={(lines) => setCart((v) => ({ ...v, lines }))} />
+          ) : (
+            <Empty
+              title={t.copy.your_cart_is_ready}
+              text="Add a product from the left to start a sale."
+            />
+          )}
+          <div className="cart-checkout">
+            {shortages.length > 0 && (
+              <div className="warning-banner">
+                {shortages.map((p) => p.name).join(', ')}
+                {t.copy.will_fall_below_zero}
+                {shop.allowNegativeStock
+                  ? ' Negative stock is allowed.'
+                  : ' Checkout requires more stock.'}
+              </div>
+            )}
+            <div className="invoice-totals">
+              <div>
+                <span>{t.copy.subtotal}</span>
+                <strong>{formatPKR(subtotal)}</strong>
+              </div>
+              <div>
+                <span>{t.copy.discount}</span>
+                <span>
+                  {t.copy.symbol_3}
+                  {formatPKR(subtotal - total)}
+                </span>
+              </div>
+              <div className="grand-total">
+                <span>{t.copy.total}</span>
+                <strong>{formatPKR(total)}</strong>
+              </div>
+            </div>
+            <PaymentFields
+              value={effectiveCart}
+              total={total}
+              onChange={(patch) => {
+                if ('amountPaid' in patch) setTendered(true);
+                setCart((v) => ({ ...v, ...patch }));
+              }}
+            />
+            {saveError && (
+              <p className="error-banner" role="alert">
+                {saveError}
+              </p>
+            )}
+            <Button
+              className="checkout-button"
+              disabled={busy || !cart.lines.length}
+              onClick={() => void checkout()}
+            >
+              {busy ? 'Completing sale…' : 'Complete sale'}
+              <span>
+                {formatPKR(total)} <ArrowRight size={16} />
+              </span>
+            </Button>
+            <div className="checkout-hint">{t.copy.f9_to_checkout_all_changes_saved_together}</div>
+          </div>
+        </aside>
+      </div>
+      <Modal
+        open={showHeld}
+        onOpenChange={setShowHeld}
+        title={t.copy.held_carts_2}
+        description={t.copy.resume_a_saved_cart_your_current_cart_will_be_held_automatically}
+      >
+        {held.length ? (
+          held.map((h) => (
+            <div className="held-row" key={h.id}>
+              <div>
+                <strong>{h.name}</strong>
+                <p>
+                  {h.cart.lines.length}
+                  {t.copy.items_2}
+                </p>
+              </div>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  let next = held.filter((x) => x.id !== h.id);
+                  if (cart.lines.length)
+                    next = [
+                      ...next,
+                      { id: crypto.randomUUID(), name: cart.customerName, cart: effectiveCart },
+                    ];
+                  updateHeld(next);
+                  setCart(h.cart);
+                  setTendered(true);
+                  setShowHeld(false);
+                }}
+              >
+                {t.copy.resume}
+              </Button>
+              <button
+                className="icon-btn"
+                aria-label={`Remove held cart for ${h.name}`}
+                onClick={() => updateHeld(held.filter((x) => x.id !== h.id))}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
+          ))
+        ) : (
+          <Empty title={t.copy.no_held_carts} text="Hold a sale to come back to it later." />
+        )}
+      </Modal>
+    </>
+  );
 }
