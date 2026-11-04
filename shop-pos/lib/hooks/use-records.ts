@@ -1,0 +1,21 @@
+'use client';
+import { useEffect,useState } from 'react';
+import { collection,doc,limit,onSnapshot,orderBy,query,where,Timestamp,type QueryConstraint } from 'firebase/firestore';
+import { getClient } from '@/lib/firebase/client';
+import { fromDoc } from '@/lib/firebase/converters';
+import { useAuth } from '@/components/shared/auth-provider';
+import { DEFAULT_SHOP,type CollectionName,type EntityMap } from '@/lib/types';
+import { message } from '@/lib/utils';
+interface Options { start?: Date; end?:Date; customerId?:string; entityId?:string; limit?:number; direction?:'asc'|'desc'; order?:string; }
+export function useRecords<K extends CollectionName>(kind:K,options:Options={}){
+ const {admin}=useAuth();const [state,setState]=useState<{records:EntityMap[K][];loading:boolean;error:string}>({records:[],loading:true,error:''});
+ const start=options.start?.getTime(),end=options.end?.getTime(),customerId=options.customerId,entityId=options.entityId,max=options.limit,field=options.order||(kind==='products'||kind==='customers'?'nameLower':kind==='auditLogs'?'at':kind==='settings'||kind==='categories'?'createdAt':'date'),direction=options.direction||(field==='nameLower'?'asc':'desc');
+ useEffect(()=>{if(!admin)return;const constraints:QueryConstraint[]=[];if(start!==undefined)constraints.push(where('date','>=',Timestamp.fromMillis(start)));if(end!==undefined)constraints.push(where('date','<',Timestamp.fromMillis(end)));if(customerId)constraints.push(where('customerId','==',customerId));if(entityId)constraints.push(where('entityId','==',entityId));constraints.push(orderBy(field,direction));if(max)constraints.push(limit(max));return onSnapshot(query(collection(getClient().db,kind),...constraints),snap=>setState({records:snap.docs.map(d=>fromDoc<EntityMap[K]>(d)),loading:false,error:''}),error=>setState({records:[],loading:false,error:message(error)}));},[admin,kind,start,end,customerId,entityId,max,field,direction]);
+ return state;
+}
+export function useRecord<K extends CollectionName>(kind:K,id?:string){const {admin}=useAuth();const [state,setState]=useState<{record:EntityMap[K]|null;loading:boolean;error:string}>({record:null,loading:Boolean(id),error:''});useEffect(()=>{if(!admin||!id)return;return onSnapshot(doc(getClient().db,kind,id),snap=>setState({record:snap.exists()?fromDoc<EntityMap[K]>(snap):null,loading:false,error:''}),error=>setState({record:null,loading:false,error:message(error)}));},[admin,kind,id]);return state;}
+export const useProducts=()=>useRecords('products');
+export const useCustomers=()=>useRecords('customers');
+export const useInvoices=(options:Options={limit:100})=>useRecords('invoices',options);
+export function useShop(){const {record}=useRecord('settings','shop');return record||DEFAULT_SHOP;}
+export function useDebounced<T>(value:T,delay=180){const [debounced,setDebounced]=useState(value);useEffect(()=>{const timer=setTimeout(()=>setDebounced(value),delay);return()=>clearTimeout(timer);},[value,delay]);return debounced;}
