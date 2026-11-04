@@ -4,8 +4,9 @@ import { useRecord } from '@/lib/hooks/use-records';
 import { Modal,Skeleton } from '@/components/ui';
 import { ProductEditor } from './ProductEditor';
 import { InvoiceEditor } from './InvoiceEditor';
+import { LedgerEntryEditor } from './LedgerEntryEditor';
 import { CustomerEditor } from './CustomerEditor';
-import type { Product,Invoice,Customer } from '@/lib/types';
+import type { Product,Invoice,Customer,LedgerEntry } from '@/lib/types';
 const collections={product:'products',invoice:'invoices',customer:'customers',ledger:'ledgerEntries',expense:'expenses',purchase:'purchases'} as const;
-function Content({request}:{request:EditorRequest}){const {record,loading,error}=useRecord(collections[request.type],request.id);if(request.id&&loading)return <Skeleton/>;if(error)return <p className="error-banner">{error}</p>;if(request.id&&!record)return <p className="editor-body">This record no longer exists.</p>;switch(request.type){case'product':return <ProductEditor record={record as Product||undefined}/>;case'invoice':return <InvoiceEditor record={record as Invoice||undefined}/>;case'customer':return <CustomerEditor record={record as Customer||undefined}/>;default:return <div className="editor-body">Editor loading…</div>;}}
+function Content({request}:{request:EditorRequest}){const {record,loading,error}=useRecord(collections[request.type],request.id);if(request.id&&loading)return <Skeleton/>;if(error)return <p className="error-banner">{error}</p>;if(request.id&&!record)return <p className="editor-body">This record no longer exists.</p>;switch(request.type){case'product':return <ProductEditor record={record as Product||undefined}/>;case'invoice':return <InvoiceEditor record={record as Invoice||undefined}/>;case'customer':return <CustomerEditor record={record as Customer||undefined}/>;case'ledger':return <LedgerEntryEditor record={record as LedgerEntry||undefined} customerId={request.customerId}/>;default:return <div className="editor-body">Editor loading…</div>;}}
 export function GlobalEditorHost(){const request=useEditor();return <Modal open={Boolean(request)} onOpenChange={open=>!open&&closeEditor()} title={request?`${request.id?'Edit':'New'} ${request.type==='ledger'?'ledger entry':request.type}`:'Editor'} drawer>{request&&<Content key={`${request.type}-${request.id||'new'}`} request={request}/>}</Modal>;}

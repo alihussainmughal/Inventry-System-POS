@@ -7,3 +7,7 @@
 - The authenticated owner needs an `admin: true` custom claim. There is no production demo bypass. Emulator credentials are exclusively for the `demo-shop-pos` project.
 - A settings revision serializes accounting mutations and supports conflict-safe maintenance/import and purchase cost reconciliation. No accounting period is locked.
 - Audit logs are append-only evidence. The Admin can edit/delete all business records; changing audit evidence itself would defeat the requested safety trail.
+- Invoice-linked ledger rows route to the InvoiceEditor. Individual manual payments/adjustments/opening entries remain editable and deletable. Cash tender above total is returned as change; only the applied payment (min(tender,total)) is credited to the customer or counted as cash collected.
+- Payments received later reduce the customer ledger rather than allocate to a particular old invoice. Invoice `balanceDue` records the original checkout debt; current debt is the customer's live ledger balance.
+- Deleting a customer is a confirmed cascade: their invoices are reversed (stock restored), ledger rows removed, and customer deleted in one transaction, with audit snapshots. Hiding products preserves history and is reversible through the Active checkbox.
+- Firestore transactions have finite write/document size limits. Carts are capped at 60 lines, CSV imports at 100 rows, and a transaction guard rejects oversized operations before any changes commit. Large customer cascades/backups may need a migration rather than silently splitting an accounting operation.
