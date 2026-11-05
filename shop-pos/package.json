@@ -16,7 +16,9 @@
     "seed": "tsx scripts/seed.ts",
     "set-admin": "tsx scripts/set-admin-claim.ts",
     "check": "npm run typecheck && npm run lint && npm test",
-    "verify:seed": "tsx scripts/verify-seed.ts"
+    "verify:seed": "tsx scripts/verify-seed.ts",
+    "test:local": "vitest run --project local",
+    "package:windows": "node scripts/package-windows.mjs"
   },
   "dependencies": {
     "next": "16.4.5",

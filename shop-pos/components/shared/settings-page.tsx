@@ -17,6 +17,7 @@ import {
 import { exportBackup, previewImport, applyImport, type ImportPlan } from '@/lib/services/backup';
 import { download, message } from '@/lib/utils';
 import { dateKey } from '@/lib/dates';
+import { localMode } from '@/lib/local/protocol';
 import { emulatorMode } from '@/lib/firebase/client';
 import { t } from '@/lib/i18n';
 function ShopSettings({ shop }: { shop: Shop }) {
@@ -128,7 +129,11 @@ export function SettingsPage() {
         description={t.copy.your_shop_s_details_preferences_and_maintenance_tools}
         action={
           <Badge tone={emulatorMode ? 'amber' : 'green'}>
-            {emulatorMode ? 'Local Firebase emulators' : 'Firebase production'}
+            {localMode
+              ? 'Local PC · SQLite'
+              : emulatorMode
+                ? 'Local Firebase emulators'
+                : 'Firebase production'}
           </Badge>
         }
       />

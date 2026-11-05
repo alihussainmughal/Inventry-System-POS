@@ -1,10 +1,9 @@
-import { assertCurrent } from './core';
-import { doc, getDoc, where, orderBy, limit } from 'firebase/firestore';
+import { assertCurrent, getRecord } from './core';
+import { where, orderBy, limit } from '@/lib/local/protocol';
 import { purchaseSchema, type PurchaseForm } from '@/lib/validators';
 import { purchaseTotals, latestPurchaseCost } from '@/lib/calc/purchases';
 import { stockDiff } from '@/lib/calc/stock';
 import { guarded, serviceContext, newId, stamped, listRecords, type ServiceContext } from './core';
-import { fromDoc } from '@/lib/firebase/converters';
 import { addStockMovement } from './products';
 import type { Purchase } from '@/lib/types';
 async function mutatePurchase(
@@ -17,8 +16,7 @@ async function mutatePurchase(
   return guarded(
     ctx,
     async () => {
-      const snap = await getDoc(doc(ctx.db, 'purchases', id));
-      const old = snap.exists() ? fromDoc<Purchase>(snap) : null;
+      const old = await getRecord(ctx, 'purchases', id);
       const ids = [
         ...new Set(
           [...(old?.lines || []), ...(input?.lines || [])]

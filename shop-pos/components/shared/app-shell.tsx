@@ -22,6 +22,8 @@ import {
 import { useAuth } from './auth-provider';
 import { CommandPalette } from './command-palette';
 import { GlobalEditorHost } from '@/components/editors/GlobalEditorHost';
+import { localMode } from '@/lib/local/protocol';
+import { localLogout } from '@/lib/local/client';
 import { getClient, emulatorMode } from '@/lib/firebase/client';
 import { displayDate } from '@/lib/dates';
 import { useShop } from '@/lib/hooks/use-records';
@@ -50,7 +52,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!auth.loading && !auth.admin) router.replace('/login');
   }, [auth.loading, auth.admin, router]);
   useEffect(() => {
-    const update = () => setOnline(navigator.onLine);
+    const update = () => setOnline(localMode || navigator.onLine);
     update();
     window.addEventListener('online', update);
     window.addEventListener('offline', update);
@@ -114,7 +116,13 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="sidebar-bottom">
           <div className="workspace-note">
             <span className="live-dot" />
-            <span>{emulatorMode ? 'Local emulator workspace' : 'Your shop, in sync'}</span>
+            <span>
+              {localMode
+                ? 'Saved on this PC'
+                : emulatorMode
+                  ? 'Local emulator workspace'
+                  : 'Your shop, in sync'}
+            </span>
           </div>
           <div className="admin-profile">
             <div className="avatar">{t.copy.a}</div>
@@ -125,7 +133,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <button
               className="icon-btn"
               aria-label={t.copy.sign_out}
-              onClick={() => signOut(getClient().auth)}
+              onClick={() => (localMode ? localLogout() : signOut(getClient().auth))}
             >
               <LogOut size={17} />
             </button>
@@ -187,7 +195,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {t.copy.your_business_in_view}
           </span>
           <span>
-            <i className="live-dot" /> {online ? 'Connected' : 'Offline'}
+            <i className="live-dot" /> {localMode ? 'Local PC' : online ? 'Connected' : 'Offline'}
             {t.copy.pkr_asia_karachi}
           </span>
         </footer>

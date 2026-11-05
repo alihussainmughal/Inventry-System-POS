@@ -1,6 +1,24 @@
 # Motor & Co. — Shop Management & POS
 
-A single-owner Next.js App Router + TypeScript shop system, with Firebase Authentication and Firestore. Money is integer paisa, dates use Asia/Karachi, and invoice edits reconcile stock and customer ledgers in transactions.
+A single-owner Next.js App Router + TypeScript shop system, with Firebase Authentication/Firestore or a standalone local SQLite edition. Money is integer paisa, dates use Asia/Karachi, and invoice edits reconcile stock and customer ledgers in transactions.
+
+## Standalone Windows package
+
+The Windows 10/11 x64 portable ZIP includes Node.js, the compiled app, SQLite, Windows native dependencies, and Start/Stop/Backup/Restore commands. Extract it and open `Start Shop.cmd`; no internet, npm, Java, or Firebase setup is required. A current browser is required. Create an owner account on first launch. Records are stored under `%LOCALAPPDATA%\MotorCoShopPOS`, outside the application folder. The package is blank; migrate existing records using Settings → JSON export/import. Full operating instructions are in [the Windows readme](scripts/windows/README.txt).
+
+To reproduce on a Linux build machine with Node 24+, Python 3, and tar:
+
+```sh
+npm ci
+npm run test:local
+npm run package:windows
+```
+
+The builder verifies the pinned Windows Node archive and the Windows sharp package, creates `release/MotorCo-POS-Windows-x64.zip`, and writes per-file and ZIP SHA-256 checksums. Downloading build dependencies requires internet; running the finished package does not. The optional local APIs are enabled only by `SHOP_LOCAL_MODE=true`; the browser build uses `NEXT_PUBLIC_LOCAL_MODE=true`. The supplied launcher sets the server variables and binds both app and control ports to loopback.
+
+Local accounting uses the same service logic as Firestore. Optimistic revision checks and a single SQLite transaction commit stock, customer balances, invoices and audit records together. SQLite uses WAL with synchronous FULL. Owner passwords are salted/scrypt-hashed; session cookies are HttpOnly and expire after 12 hours. Local listeners poll revisions every two seconds. This edition is for one PC; independent databases do not synchronize.
+
+Package verification covers the shared accounting suite against SQLite, durable reopen/backup/auth tests, a built-server HTTP workflow (`scripts/smoke-local.ts`) and browser login/POS checks. The build host is Linux, so native Windows launch remains a target-PC acceptance check.
 
 ## Local setup
 

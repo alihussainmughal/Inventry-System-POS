@@ -6,9 +6,16 @@ import {
   query,
   runTransaction,
   type Firestore,
-  type QueryConstraint,
   type Transaction,
 } from 'firebase/firestore';
+import {
+  localMode,
+  type LocalTransport,
+  type LocalTransaction,
+  type Constraint,
+} from '@/lib/local/protocol';
+import { localTransport, localIdentity } from '@/lib/local/client';
+import { firestoreConstraints } from '@/lib/local/firestore-query';
 import { getClient } from '@/lib/firebase/client';
 import { data, fromDoc } from '@/lib/firebase/converters';
 import {
@@ -19,20 +26,30 @@ import {
   type Shop,
 } from '@/lib/types';
 export interface ServiceContext {
-  db: Firestore;
+  db: Firestore | null;
+  local?: LocalTransport;
   actorId: string;
   actorEmail: string;
 }
 export function serviceContext(context?: ServiceContext): ServiceContext {
   if (context) return context;
+  if (localMode) {
+    const user = localIdentity();
+    return {
+      db: null,
+      local: localTransport,
+      actorId: user.uid,
+      actorEmail: user.email || 'Owner',
+    };
+  }
   const { db, auth } = getClient();
   if (!auth.currentUser) throw new Error('Sign in to save changes.');
   if (typeof navigator !== 'undefined' && !navigator.onLine)
     throw new Error('Reconnect to save. No accounting changes have been applied.');
   return { db, actorId: auth.currentUser.uid, actorEmail: auth.currentUser.email || 'Admin' };
 }
-export function newId(db: Firestore, kind: CollectionName) {
-  return doc(collection(db, kind)).id;
+export function newId(db: Firestore | null, kind: CollectionName) {
+  return db ? doc(collection(db, kind)).id : crypto.randomUUID();
 }
 export function stamped<T extends Base>(
   value: Omit<T, keyof Base>,
@@ -48,15 +65,20 @@ export class UnitOfWork {
   readonly cache = new Map<string, Base | null>();
   readonly writes = new Map<string, Base | null>();
   constructor(
-    readonly tx: Transaction,
+    readonly tx: Transaction | null,
     readonly context: ServiceContext,
+    readonly localTx?: LocalTransaction,
   ) {}
   async get<K extends CollectionName>(kind: K, id: string): Promise<EntityMap[K] | null> {
     const path = `${kind}/${id}`;
     if (this.writes.has(path)) return this.writes.get(path) as EntityMap[K] | null;
     if (this.cache.has(path)) return this.cache.get(path) as EntityMap[K] | null;
-    const snap = await this.tx.get(doc(this.context.db, path));
-    const result = snap.exists() ? fromDoc<EntityMap[K]>(snap) : null;
+    let result: EntityMap[K] | null;
+    if (this.localTx) result = await this.localTx.get(kind, id);
+    else {
+      const snap = await this.tx!.get(doc(this.context.db!, path));
+      result = snap.exists() ? fromDoc<EntityMap[K]>(snap) : null;
+    }
     this.cache.set(path, result);
     return result;
   }
@@ -89,15 +111,24 @@ export class UnitOfWork {
       after: after ? { ...after } : null,
     });
   }
-  flush() {
+  async flush() {
     const size = new TextEncoder().encode(JSON.stringify([...this.writes])).byteLength;
     if (size > 6 * 1024 * 1024)
       throw new Error(
         'This operation exceeds the safe transaction payload size. Use a smaller import or a managed migration. No changes applied.',
       );
+    if (this.localTx) {
+      await this.localTx.commit(
+        [...this.writes].map(([path, value]) => {
+          const [kind, id] = path.split('/');
+          return { kind: kind as CollectionName, id, value };
+        }),
+      );
+      return;
+    }
     for (const [path, value] of this.writes) {
-      if (value) this.tx.set(doc(this.context.db, path), data(value));
-      else this.tx.delete(doc(this.context.db, path));
+      if (value) this.tx!.set(doc(this.context.db!, path), data(value));
+      else this.tx!.delete(doc(this.context.db!, path));
     }
   }
 }
@@ -106,8 +137,7 @@ export async function atomic<T>(
   work: (u: UnitOfWork, shop: Shop) => Promise<T>,
   expectedRevision?: number,
 ) {
-  return runTransaction(context.db, async (tx) => {
-    const u = new UnitOfWork(tx, context);
+  const execute = async (u: UnitOfWork) => {
     const old = await u.get('settings', 'shop');
     const shop = old || DEFAULT_SHOP;
     if (expectedRevision !== undefined && shop.revision !== expectedRevision)
@@ -120,21 +150,35 @@ export async function atomic<T>(
       updatedAt: u.now,
       revision: shop.revision + 1,
     });
-    u.flush();
+    await u.flush();
     return result;
-  });
+  };
+  if (context.local)
+    return context.local.transaction((tx) => execute(new UnitOfWork(null, context, tx)));
+  return runTransaction(context.db!, (tx) => execute(new UnitOfWork(tx, context)));
 }
 export async function listRecords<K extends CollectionName>(
   context: ServiceContext,
   kind: K,
-  constraints: QueryConstraint[] = [],
+  constraints: Constraint[] = [],
 ): Promise<EntityMap[K][]> {
-  const snapshots = await getDocs(query(collection(context.db, kind), ...constraints));
+  if (context.local) return context.local.list(kind, constraints);
+  const snapshots = await getDocs(
+    query(collection(context.db!, kind), ...firestoreConstraints(constraints)),
+  );
   return snapshots.docs.map((s) => fromDoc<EntityMap[K]>(s));
 }
+export async function getRecord<K extends CollectionName>(
+  context: ServiceContext,
+  kind: K,
+  id: string,
+): Promise<EntityMap[K] | null> {
+  if (context.local) return context.local.get(kind, id);
+  const snap = await getDoc(doc(context.db!, kind, id));
+  return snap.exists() ? fromDoc<EntityMap[K]>(snap) : null;
+}
 export async function revision(context: ServiceContext) {
-  const snap = await getDoc(doc(context.db, 'settings', 'shop'));
-  return snap.exists() ? fromDoc<Shop>(snap).revision : 0;
+  return (await getRecord(context, 'settings', 'shop'))?.revision || 0;
 }
 export async function guarded<T, S>(
   context: ServiceContext,

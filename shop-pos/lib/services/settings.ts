@@ -1,4 +1,4 @@
-import { where } from 'firebase/firestore';
+import { where } from '@/lib/local/protocol';
 import { settingsSchema, type SettingsForm } from '@/lib/validators';
 import { serviceContext, guarded, listRecords, stamped, type ServiceContext } from './core';
 import type { Shop } from '@/lib/types';

@@ -6,6 +6,8 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { ArrowUpRight, Wrench } from 'lucide-react';
+import { localMode } from '@/lib/local/protocol';
+import { LocalLogin } from '@/components/shared/local-login';
 import { getClient, emulatorMode, configured } from '@/lib/firebase/client';
 import { useAuth } from '@/components/shared/auth-provider';
 import { Button, Field, Input } from '@/components/ui';
@@ -15,6 +17,9 @@ const schema = z.object({
   password: z.string().min(6, 'Enter your password (at least 6 characters).'),
 });
 export default function LoginPage() {
+  return localMode ? <LocalLogin /> : <FirebaseLogin />;
+}
+function FirebaseLogin() {
   const router = useRouter();
   const auth = useAuth();
   const [error, setError] = useState('');

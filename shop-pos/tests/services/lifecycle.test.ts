@@ -1,11 +1,38 @@
 import { beforeAll, afterAll, beforeEach, describe, it, expect } from 'vitest';
 import { initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { LocalStore } from '@/lib/local/store';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { CollectionName, Base } from '@/lib/types';
 import { readFileSync } from 'node:fs';
 import type { Firestore } from 'firebase/firestore';
 import { saveProduct, hideProduct } from '@/lib/services/products';
 import { listRecords, type ServiceContext } from '@/lib/services/core';
 let env: RulesTestEnvironment, ctx: ServiceContext;
+let store: LocalStore | undefined, directory: string;
+async function corrupt(kind: CollectionName, id: string, patch: object) {
+  if (store)
+    store.commit(store.generation(), [
+      { kind, id, value: { ...store.get(kind, id), ...patch } as Base },
+    ]);
+  else
+    await env.withSecurityRulesDisabled(async (context) => {
+      await setDoc(doc(context.firestore(), kind, id), patch, { merge: true });
+    });
+}
 beforeAll(async () => {
+  if (process.env.SHOP_TEST_LOCAL === 'true') {
+    directory = mkdtempSync(join(tmpdir(), 'shop-services-'));
+    store = new LocalStore(join(directory, 'shop.sqlite'));
+    ctx = {
+      db: null,
+      local: store.transport(),
+      actorId: 'test-owner',
+      actorEmail: 'owner@test.local',
+    };
+    return;
+  }
   env = await initializeTestEnvironment({
     projectId: 'demo-shop-pos-services',
     firestore: { host: '127.0.0.1', port: 8080, rules: readFileSync('firestore.rules', 'utf8') },
@@ -17,10 +44,14 @@ beforeAll(async () => {
   };
 });
 beforeEach(async () => {
-  await env.clearFirestore();
+  if (store) store.db.exec('DELETE FROM documents; UPDATE meta SET generation=generation+1;');
+  else await env.clearFirestore();
 });
 afterAll(async () => {
-  await env.cleanup();
+  if (store) {
+    store.close();
+    rmSync(directory, { recursive: true, force: true });
+  } else await env.cleanup();
 });
 const product = {
   name: 'Oil filter',
@@ -317,14 +348,8 @@ describe('maintenance and restore', () => {
   it('previews and repairs stock and balances idempotently', async () => {
     const p = await saveProduct(product, undefined, ctx);
     const c = await saveCustomer({ ...customer('Ali'), openingBalance: 10000 }, undefined, ctx);
-    await env.withSecurityRulesDisabled(async (context) => {
-      await setDoc(doc(context.firestore(), 'products', p.id), { stockQty: 999 }, { merge: true });
-      await setDoc(
-        doc(context.firestore(), 'customers', c.id),
-        { balance: 999, openingBalance: 500 },
-        { merge: true },
-      );
-    });
+    await corrupt('products', p.id, { stockQty: 999 });
+    await corrupt('customers', c.id, { balance: 999, openingBalance: 500 });
     const stock = await previewMaintenance('stock', ctx);
     expect(stock.changes).toHaveLength(1);
     expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(999);
@@ -369,13 +394,7 @@ describe('maintenance and restore', () => {
     const stale = await previewMaintenance('stock', ctx);
     await saveProduct({ ...p, stockQty: 19, salePrice: 90000 }, p.id, ctx);
     await expect(applyMaintenance(stale, ctx)).rejects.toThrow('changed');
-    await env.withSecurityRulesDisabled(async (context) => {
-      await setDoc(
-        doc(context.firestore(), 'invoices', invoice.id),
-        { total: 1, balanceDue: 1 },
-        { merge: true },
-      );
-    });
+    await corrupt('invoices', invoice.id, { total: 1, balanceDue: 1 });
     const plan = await previewMaintenance('totals', ctx);
     expect(plan.changes.length).toBeGreaterThan(0);
     await applyMaintenance(plan, ctx);
@@ -480,7 +499,7 @@ it('rejects stale edits and does not recreate deleted records', async () => {
 import { reportReturns, invoiceLedger } from '@/lib/calc/returns';
 import { customerBills } from '@/lib/calc/balances';
 import { parseBackup } from '@/lib/services/backup';
-import { where } from 'firebase/firestore';
+import { where } from '@/lib/local/protocol';
 describe('returns and settlement discounts', () => {
   async function createSale() {
     const p = await saveProduct(product, undefined, ctx),

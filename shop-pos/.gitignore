@@ -8,3 +8,7 @@ out/
 coverage/
 .firebase/
 .emulator-data/
+
+release/
+.local-data/
+.windows-cache/

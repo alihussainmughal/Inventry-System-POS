@@ -6,6 +6,8 @@ export default defineConfig([
   ...nextTs,
   globalIgnores([
     '.next/**',
+    'release/**',
+    '.windows-cache/**',
     'next-env.d.ts',
     'coverage/**',
     'firebase-debug.log',

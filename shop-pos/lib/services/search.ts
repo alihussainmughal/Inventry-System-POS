@@ -1,4 +1,4 @@
-import { where, limit } from 'firebase/firestore';
+import { where, limit } from '@/lib/local/protocol';
 import { listRecords, serviceContext } from './core';
 export async function searchInvoiceNumber(term: string, prefix: string) {
   if (!term.trim()) return [];

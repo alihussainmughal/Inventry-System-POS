@@ -52,7 +52,7 @@ export async function saveCustomer(
   });
 }
 
-import { where } from 'firebase/firestore';
+import { where } from '@/lib/local/protocol';
 import { guarded, listRecords } from './core';
 import { reconcileInvoice } from './invoices';
 export async function deleteCustomer(id: string, context?: ServiceContext) {

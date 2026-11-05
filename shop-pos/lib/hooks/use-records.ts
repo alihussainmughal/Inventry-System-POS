@@ -1,16 +1,9 @@
 'use client';
 import { useEffect, useState } from 'react';
-import {
-  collection,
-  doc,
-  limit,
-  onSnapshot,
-  orderBy,
-  query,
-  where,
-  Timestamp,
-  type QueryConstraint,
-} from 'firebase/firestore';
+import { collection, doc, onSnapshot, query } from 'firebase/firestore';
+import { localMode, where, orderBy, limit, type Constraint } from '@/lib/local/protocol';
+import { localTransport, subscribeLocal } from '@/lib/local/client';
+import { firestoreConstraints } from '@/lib/local/firestore-query';
 import { getClient } from '@/lib/firebase/client';
 import { fromDoc } from '@/lib/firebase/converters';
 import { useAuth } from '@/components/shared/auth-provider';
@@ -54,16 +47,34 @@ export function useRecords<K extends CollectionName>(kind: K, options: Options =
     direction = options.direction || (field === 'nameLower' ? 'asc' : 'desc');
   useEffect(() => {
     if (!admin || !enabled) return;
-    const constraints: QueryConstraint[] = [];
-    if (start !== undefined) constraints.push(where(rangeField, '>=', Timestamp.fromMillis(start)));
-    if (end !== undefined) constraints.push(where(rangeField, '<', Timestamp.fromMillis(end)));
+    const constraints: Constraint[] = [];
+    if (start !== undefined) constraints.push(where(rangeField, '>=', new Date(start)));
+    if (end !== undefined) constraints.push(where(rangeField, '<', new Date(end)));
     if (customerId) constraints.push(where('customerId', '==', customerId));
     if (entityId) constraints.push(where('entityId', '==', entityId));
     if (returnPeriod) constraints.push(where('returnPeriods', 'array-contains', returnPeriod));
     else constraints.push(orderBy(field, direction));
     if (max) constraints.push(limit(max));
+    if (localMode) {
+      let active = true,
+        request = 0;
+      const unsubscribe = subscribeLocal(async () => {
+        const current = ++request;
+        try {
+          const records = await localTransport.list(kind, constraints);
+          if (active && current === request) setState({ records, loading: false, error: '' });
+        } catch (error) {
+          if (active && current === request)
+            setState({ records: [], loading: false, error: message(error) });
+        }
+      });
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
     return onSnapshot(
-      query(collection(getClient().db, kind), ...constraints),
+      query(collection(getClient().db, kind), ...firestoreConstraints(constraints)),
       (snap) =>
         setState({
           records: snap.docs.map((d) => fromDoc<EntityMap[K]>(d)),
@@ -97,6 +108,24 @@ export function useRecord<K extends CollectionName>(kind: K, id?: string) {
   }>({ record: null, loading: Boolean(id), error: '' });
   useEffect(() => {
     if (!admin || !id) return;
+    if (localMode) {
+      let active = true,
+        request = 0;
+      const unsubscribe = subscribeLocal(async () => {
+        const current = ++request;
+        try {
+          const record = await localTransport.get(kind, id);
+          if (active && current === request) setState({ record, loading: false, error: '' });
+        } catch (error) {
+          if (active && current === request)
+            setState({ record: null, loading: false, error: message(error) });
+        }
+      });
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }
     return onSnapshot(
       doc(getClient().db, kind, id),
       (snap) =>
