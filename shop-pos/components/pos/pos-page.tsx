@@ -19,6 +19,8 @@ import { PageHeading, Button, Input, Field, Badge, Empty, Modal, Skeleton } from
 import { useProducts, useShop } from '@/lib/hooks/use-records';
 import { CartLines, CustomerPicker, PaymentFields, productLine } from './invoice-fields';
 import { Receipt } from './receipt';
+import { SaleDetails } from './sale-details';
+import { NEW_SALE_EVENT } from '@/lib/pos-events';
 import { formatPKR } from '@/lib/money';
 import { invoicePreview } from '@/lib/calc/summaries';
 import { quantities } from '@/lib/calc/stock';
@@ -37,6 +39,8 @@ const newSale = (): InvoiceForm => ({
   amountPaid: 0,
   raastRef: '',
   note: '',
+  carNumber: '',
+  mileage: null,
 });
 interface Held {
   id: string;
@@ -56,6 +60,7 @@ export function PosPage() {
   const [showHeld, setShowHeld] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [tendered, setTendered] = useState(false);
+  const [saleKey, setSaleKey] = useState(0);
   const cartFormRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const storageKey = `motorco-held-${user?.uid}`;
@@ -66,7 +71,9 @@ export function PosPage() {
         const parsed = JSON.parse(raw) as Held[];
         const valid = parsed.map((h) => ({
           ...h,
-          cart: invoiceSchema.parse({ ...h.cart, date: new Date(h.cart.date) }),
+          cart: invoiceSchema
+            .extend({ lines: invoiceSchema.shape.lines.element.array().max(60) })
+            .parse({ ...h.cart, date: new Date(h.cart.date) }),
         }));
         queueMicrotask(() => setHeld(valid));
       }
@@ -93,6 +100,41 @@ export function PosPage() {
     }),
     [cart, tendered, total],
   );
+  const startNewSale = useCallback(() => {
+    if (busy) {
+      toast.info('Please wait for this sale to finish saving.');
+      return;
+    }
+    if (
+      !receiptId &&
+      (cart.lines.length || cart.customerId || cart.carNumber || cart.mileage != null || cart.note)
+    ) {
+      const next = [
+        ...held,
+        { id: crypto.randomUUID(), name: cart.customerName, cart: effectiveCart },
+      ];
+      try {
+        localStorage.setItem(storageKey, JSON.stringify(next));
+      } catch {
+        toast.error('Could not hold the current sale. Your cart is still open.');
+        return;
+      }
+      setHeld(next);
+      toast.success('Current sale moved to Held carts.');
+    }
+    setCart(newSale());
+    setTendered(false);
+    setReceiptId(null);
+    setSaveError('');
+    setSearch('');
+    setCategory('All parts');
+    setShowHeld(false);
+    setSaleKey((key) => key + 1);
+  }, [busy, receiptId, cart, held, effectiveCart, storageKey]);
+  useEffect(() => {
+    window.addEventListener(NEW_SALE_EVENT, startNewSale);
+    return () => window.removeEventListener(NEW_SALE_EVENT, startNewSale);
+  }, [startNewSale]);
   const checkout = useCallback(async () => {
     if (busy || !cartFormRef.current?.reportValidity()) return;
     try {
@@ -137,18 +179,7 @@ export function PosPage() {
   }
   const needed = quantities(cart.lines);
   const shortages = records.filter((p) => (needed[p.id] || 0) > p.stockQty && needed[p.id]);
-  if (receiptId)
-    return (
-      <Receipt
-        id={receiptId}
-        onNew={() => {
-          setCart(newSale());
-          setTendered(false);
-          setReceiptId(null);
-          setSaveError('');
-        }}
-      />
-    );
+  if (receiptId) return <Receipt id={receiptId} onNew={startNewSale} />;
   return (
     <>
       <PageHeading
@@ -163,7 +194,7 @@ export function PosPage() {
           </Button>
         }
       />
-      <div className="pos-layout">
+      <div className="pos-layout" key={saleKey}>
         <section className="pos-catalog">
           <div className="pos-search">
             <Search size={20} />
@@ -277,6 +308,7 @@ export function PosPage() {
                 ]);
                 setCart(newSale());
                 setTendered(false);
+                setSaleKey((key) => key + 1);
                 toast.success('Cart held. Resume it any time.');
               }}
             >
@@ -302,6 +334,10 @@ export function PosPage() {
                 onChange={(id, name) =>
                   setCart((v) => ({ ...v, customerId: id, customerName: name }))
                 }
+              />
+              <SaleDetails
+                value={cart}
+                onChange={(patch) => setCart((value) => ({ ...value, ...patch }))}
               />
             </div>
             {cart.lines.length ? (
@@ -409,6 +445,7 @@ export function PosPage() {
                     ];
                   updateHeld(next);
                   setCart(h.cart);
+                  setSaleKey((key) => key + 1);
                   setTendered(true);
                   setShowHeld(false);
                 }}

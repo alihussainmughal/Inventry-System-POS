@@ -628,3 +628,50 @@ describe('returns and settlement discounts', () => {
     expect((await listRecords(ctx, 'customers')).every((x) => x.balance === 0)).toBe(true);
   });
 });
+
+it('preserves optional vehicle details and sale notes through edits and backups', async () => {
+  const p = await saveProduct(product, undefined, ctx);
+  const sale = await saveInvoice(
+    {
+      date: new Date(),
+      customerId: null,
+      customerName: 'Walk-in',
+      paymentMode: 'cash',
+      amountPaid: p.salePrice,
+      raastRef: '',
+      note: 'Oil and filter service',
+      carNumber: ' LEA-1234 ',
+      mileage: 45000,
+      lines: [
+        {
+          productId: p.id,
+          name: p.name,
+          sku: p.sku,
+          qty: 1,
+          unitPrice: p.salePrice,
+          costPrice: p.purchasePrice,
+          discountType: 'amount',
+          discountValue: 0,
+          lineTotal: 0,
+        },
+      ],
+    },
+    undefined,
+    ctx,
+  );
+  expect(sale.carNumber).toBe('LEA-1234');
+  const restored = parseBackup(JSON.parse(JSON.stringify(await exportBackup(ctx))));
+  expect(restored.records.invoices[0]).toMatchObject({
+    carNumber: 'LEA-1234',
+    mileage: 45000,
+    note: 'Oil and filter service',
+  });
+  await expect(saveInvoice({ ...sale, mileage: -1 }, sale.id, ctx)).rejects.toThrow();
+  await saveInvoice({ ...sale, carNumber: '', mileage: null, note: '' }, sale.id, ctx);
+  expect((await listRecords(ctx, 'invoices'))[0]).toMatchObject({
+    carNumber: '',
+    mileage: null,
+    note: '',
+  });
+  expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(19);
+});

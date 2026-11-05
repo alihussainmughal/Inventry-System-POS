@@ -26,6 +26,7 @@ import { getClient, emulatorMode } from '@/lib/firebase/client';
 import { displayDate } from '@/lib/dates';
 import { useShop } from '@/lib/hooks/use-records';
 import { t } from '@/lib/i18n';
+import { NEW_SALE_EVENT } from '@/lib/pos-events';
 import { Skeleton } from '@/components/ui';
 const navigation = [
   ['/', t.home, LayoutDashboard],
@@ -155,7 +156,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="topbar-right">
             <CommandPalette />
             <span className="topbar-date">{displayDate(new Date(), 'EEE, dd MMM yyyy')}</span>
-            <Link href="/pos" className="topbar-sale">
+            <Link
+              href="/pos"
+              className="topbar-sale"
+              onClick={(event) => {
+                if (path === '/pos') {
+                  event.preventDefault();
+                  window.dispatchEvent(new Event(NEW_SALE_EVENT));
+                }
+              }}
+            >
               {t.copy.new_sale_2}
               <ArrowUpRight size={16} />
             </Link>

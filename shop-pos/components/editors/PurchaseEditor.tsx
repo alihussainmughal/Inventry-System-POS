@@ -4,7 +4,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Field, Input, Select, Button } from '@/components/ui';
+import { Field, Input, Button } from '@/components/ui';
+import { SearchPicker } from '@/components/shared/search-picker';
 import { MoneyInput } from '@/components/shared/record-utils';
 import { EditorFrame } from './EditorFrame';
 import { purchaseSchema, type PurchaseForm } from '@/lib/validators';
@@ -19,7 +20,7 @@ import { t } from '@/lib/i18n';
 import type { Purchase, PurchaseLine } from '@/lib/types';
 export function PurchaseEditor({ record }: { record?: Purchase }) {
   const [initialVersion] = useState(record?.updatedAt);
-  const { records } = useProducts();
+  const { records, loading: productsLoading, error: productsError } = useProducts();
   const {
     control,
     register,
@@ -32,7 +33,7 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
     defaultValues: record || {
       date: new Date(),
       supplierName: '',
-      lines: [{ productId: null, name: '', qty: 1, unitCost: 0, lineTotal: 0 }],
+      lines: [],
       paidAmount: 0,
       addToInventory: true,
       note: '',
@@ -45,6 +46,29 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
       'lines',
       value.lines.map((l, i) => (i === index ? { ...l, ...patch } : l)),
     );
+  function addProduct(id: string) {
+    const product = records.find((p) => p.id === id);
+    if (!product) return;
+    const existing = value.lines.findIndex((line) => line.productId === id);
+    if (existing >= 0) {
+      update(existing, { qty: Math.round((value.lines[existing].qty + 1) * 1000) / 1000 });
+      return;
+    }
+    const line: PurchaseLine = {
+      productId: id,
+      name: product.name,
+      qty: 1,
+      unitCost: product.purchasePrice,
+      lineTotal: product.purchasePrice,
+    };
+    const blank = value.lines.findIndex(
+      (line) => !line.productId && !line.name.trim() && line.unitCost === 0,
+    );
+    setValue(
+      'lines',
+      blank >= 0 ? value.lines.map((old, i) => (i === blank ? line : old)) : [...value.lines, line],
+    );
+  }
   return (
     <EditorFrame
       title={t.copy.stock_purchases_are_inventory_not_operating_expenses}
@@ -82,6 +106,31 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
           <input type="checkbox" {...register('addToInventory')} />
           {t.copy.add_linked_product_quantities_to_inventory}
         </label>
+        <div className="purchase-search">
+          <div className="field-title">Search and add a product</div>
+          <SearchPicker
+            label="Search purchase products by name or SKU"
+            loading={productsLoading}
+            options={records
+              .filter((p) => p.isActive)
+              .map((p) => ({
+                id: p.id,
+                label: p.name,
+                detail: `${p.sku} · Cost ${formatPKR(p.purchasePrice)}`,
+                searchText: `${p.name} ${p.sku} ${p.category}`,
+              }))}
+            onSelect={addProduct}
+            emptyText="No matching products. Try another name or SKU, or add a free-text item."
+          />
+          <p className="muted">
+            Click a result or press Enter to add. Adding it again increases the quantity.
+          </p>
+          {productsError && (
+            <p className="error-banner" role="alert">
+              {productsError}
+            </p>
+          )}
+        </div>
         <div className="purchase-lines-table">
           <div className="purchase-column-labels">
             <span>Product / description</span>
@@ -90,29 +139,17 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
             <span>Total</span>
             <span />
           </div>
+          {!value.lines.length && (
+            <p className="purchase-empty">Search above to add products, or add a free-text item.</p>
+          )}
           {value.lines.map((line, index) => (
             <div className="purchase-entry-row" key={index}>
               <div className="purchase-item-cell">
-                <Select
-                  aria-label={`Product for purchase line ${index + 1}`}
-                  value={line.productId || ''}
-                  onChange={(e) => {
-                    const p = records.find((p) => p.id === e.target.value);
-                    update(
-                      index,
-                      p
-                        ? { productId: p.id, name: p.name, unitCost: p.purchasePrice }
-                        : { productId: null, name: '' },
-                    );
-                  }}
-                >
-                  <option value="">Free-text item</option>
-                  {records.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} · {p.sku}
-                    </option>
-                  ))}
-                </Select>
+                {line.productId && (
+                  <small className="purchase-item-sku">
+                    {records.find((p) => p.id === line.productId)?.sku || 'Linked product'}
+                  </small>
+                )}
                 <Input
                   aria-label={`Description for purchase line ${index + 1}`}
                   placeholder="Item description"
@@ -161,7 +198,7 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
           }
         >
           <Plus size={14} />
-          Add product / item
+          Add free-text item
         </Button>
         <div className="invoice-totals">
           <div className="grand-total">

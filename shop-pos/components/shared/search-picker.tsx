@@ -1,0 +1,129 @@
+'use client';
+import { useId, useRef, useState } from 'react';
+import { Search } from 'lucide-react';
+import { Input } from '@/components/ui';
+
+export interface SearchOption {
+  id: string;
+  label: string;
+  detail: string;
+  searchText?: string;
+}
+const normalize = (text: string) => text.toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+export function SearchPicker({
+  label,
+  options,
+  onSelect,
+  loading = false,
+  emptyText = 'No matches found.',
+}: {
+  label: string;
+  options: SearchOption[];
+  onSelect: (id: string) => void;
+  loading?: boolean;
+  emptyText?: string;
+}) {
+  const id = useId();
+  const input = useRef<HTMLInputElement>(null);
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const terms = query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  const matches = options.filter((option) =>
+    terms.every((term) =>
+      normalize(`${option.label} ${option.searchText || option.detail}`).includes(term),
+    ),
+  );
+  const visible = matches.slice(0, 12);
+  const selected = Math.min(active, Math.max(visible.length - 1, 0));
+  function choose(option: SearchOption) {
+    onSelect(option.id);
+    input.current?.focus({ preventScroll: true });
+    setQuery('');
+    setOpen(false);
+    setActive(0);
+  }
+  return (
+    <div
+      className="search-picker"
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+      }}
+    >
+      <div className="search-input">
+        <Search size={17} />
+        <Input
+          ref={input}
+          aria-label={label}
+          placeholder={label}
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={open}
+          aria-controls={`${id}-results`}
+          aria-activedescendant={open && visible.length ? `${id}-${selected}` : undefined}
+          value={query}
+          autoComplete="off"
+          onFocus={() => setOpen(true)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOpen(true);
+            setActive(0);
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.preventDefault();
+              if (open && visible[selected]) choose(visible[selected]);
+            }
+            if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+              event.preventDefault();
+              setOpen(true);
+              setActive(
+                !open
+                  ? 0
+                  : Math.max(
+                      0,
+                      Math.min(visible.length - 1, selected + (event.key === 'ArrowDown' ? 1 : -1)),
+                    ),
+              );
+            }
+            if (event.key === 'Escape') {
+              event.preventDefault();
+              event.stopPropagation();
+              setOpen(false);
+            }
+          }}
+        />
+      </div>
+      {open && (
+        <div
+          className="picker-results"
+          id={`${id}-results`}
+          role="listbox"
+          aria-label={`${label} results`}
+        >
+          {visible.map((option, index) => (
+            <button
+              key={option.id}
+              id={`${id}-${index}`}
+              type="button"
+              role="option"
+              aria-selected={index === selected}
+              className={index === selected ? 'active' : ''}
+              onClick={() => choose(option)}
+            >
+              <strong>{option.label}</strong>
+              <span>{option.detail}</span>
+            </button>
+          ))}
+          {!visible.length && <p role="status">{loading ? 'Loading…' : emptyText}</p>}
+          {matches.length > visible.length && (
+            <p>
+              Showing {visible.length} of {matches.length}. Keep typing to narrow the list.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

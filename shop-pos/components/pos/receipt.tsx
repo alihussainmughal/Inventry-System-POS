@@ -23,6 +23,31 @@ export function Receipt({ id, onNew }: { id: string; onNew?: () => void }) {
         <h2>{t.copy.sale_complete}</h2>
         <p>{t.copy.stock_ledger_and_reports_are_up_to_date}</p>
       </div>
+      <div className="receipt-actions no-print">
+        <Select
+          aria-label={t.copy.receipt_paper_size}
+          value={size}
+          onChange={(e) => setSize(e.target.value)}
+        >
+          <option value="80">{t.copy.text_80mm_receipt}</option>
+          <option value="58">{t.copy.text_58mm_receipt}</option>
+          <option value="a4">{t.copy.a4_invoice}</option>
+        </Select>
+        <Button variant="secondary" onClick={() => window.print()}>
+          <Printer size={15} />
+          {t.copy.print}
+        </Button>
+        <Button variant="secondary" onClick={() => openEditor('invoice', id)}>
+          <Pencil size={14} />
+          Edit invoice / return items
+        </Button>
+        {onNew && (
+          <Button type="button" onClick={onNew}>
+            <Plus size={15} />
+            {t.copy.new_sale}
+          </Button>
+        )}
+      </div>
       <div className={`receipt receipt-${size}`} id="print-receipt">
         <header>
           <h2>{shop.shopName}</h2>
@@ -34,6 +59,20 @@ export function Receipt({ id, onNew }: { id: string; onNew?: () => void }) {
           <span>{displayDate(record.date, 'dd MMM yyyy, HH:mm')}</span>
         </div>
         <p>{record.customerName}</p>
+        {(record.carNumber || record.mileage != null) && (
+          <div className="receipt-vehicle">
+            {record.carNumber && (
+              <p>
+                Car number: <strong>{record.carNumber}</strong>
+              </p>
+            )}
+            {record.mileage != null && (
+              <p>
+                Mileage: <strong>{record.mileage.toLocaleString('en-PK')} km</strong>
+              </p>
+            )}
+          </div>
+        )}
         <table>
           <thead>
             <tr>
@@ -112,31 +151,6 @@ export function Receipt({ id, onNew }: { id: string; onNew?: () => void }) {
         )}
         {record.note && <p>{record.note}</p>}
         <footer>{shop.receiptFooter}</footer>
-      </div>
-      <div className="receipt-actions no-print">
-        <Select
-          aria-label={t.copy.receipt_paper_size}
-          value={size}
-          onChange={(e) => setSize(e.target.value)}
-        >
-          <option value="80">{t.copy.text_80mm_receipt}</option>
-          <option value="58">{t.copy.text_58mm_receipt}</option>
-          <option value="a4">{t.copy.a4_invoice}</option>
-        </Select>
-        <Button variant="secondary" onClick={() => window.print()}>
-          <Printer size={15} />
-          {t.copy.print}
-        </Button>
-        <Button variant="secondary" onClick={() => openEditor('invoice', id)}>
-          <Pencil size={14} />
-          Edit invoice / return items
-        </Button>
-        {onNew && (
-          <Button onClick={onNew}>
-            <Plus size={15} />
-            {t.copy.new_sale}
-          </Button>
-        )}
       </div>
     </div>
   );

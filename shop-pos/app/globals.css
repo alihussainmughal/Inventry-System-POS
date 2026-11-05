@@ -3175,6 +3175,102 @@ td .subtext {
     overscroll-behavior: contain;
   }
 }
+.pos-page-content:has(.receipt-screen) {
+  display: block;
+  overflow-y: auto;
+}
+.receipt-screen .receipt-actions {
+  position: sticky;
+  top: -1px;
+  z-index: 3;
+  background: var(--bg, #f6f8fc);
+  padding: 12px 0;
+  margin-bottom: 16px;
+}
+.sale-details {
+  display: grid;
+  gap: 12px;
+  margin-top: 16px;
+}
+.sale-details textarea {
+  min-height: 64px;
+  resize: vertical;
+}
+.sale-details .form-grid {
+  gap: 10px;
+}
+.search-picker {
+  min-width: 0;
+}
+.search-picker .search-input {
+  width: 100%;
+  min-width: 0;
+}
+.picker-results {
+  max-height: 240px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: white;
+  margin-top: 6px;
+}
+.picker-results > button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 11px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.picker-results > button.active,
+.picker-results > button:hover {
+  background: #eff4ff;
+}
+.picker-results > button:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: -2px;
+}
+.picker-results span,
+.picker-results p,
+.purchase-search > p,
+.purchase-item-sku {
+  font-size: 11px;
+  color: #64748b;
+}
+.picker-results p,
+.purchase-empty {
+  padding: 12px;
+}
+.selected-customer {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 0;
+  font-size: 12px;
+}
+.selected-customer > div {
+  display: grid;
+  gap: 4px;
+}
+.selected-customer small {
+  color: #64748b;
+}
+.purchase-search > p {
+  margin-top: 8px;
+}
+.purchase-empty {
+  font-size: 12px;
+  color: #64748b;
+}
+.receipt-vehicle {
+  margin: 10px 0;
+  padding: 8px 0;
+  border-block: 1px dashed #d8dce4;
+}
 .product-card {
   position: relative;
 }
@@ -3356,5 +3452,13 @@ td .subtext {
   .product-edit-control,
   .return-section button {
     display: none;
+  }
+}
+@media print {
+  .pos-page-content:has(.receipt-screen) {
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    flex: auto;
   }
 }

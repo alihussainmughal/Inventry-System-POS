@@ -76,6 +76,8 @@ export interface Invoice extends Base {
   billDiscountValue?: number;
   returns?: SaleReturn[];
   returnPeriods?: string[];
+  carNumber?: string;
+  mileage?: number | null;
   raastRef: string;
   note: string;
 }

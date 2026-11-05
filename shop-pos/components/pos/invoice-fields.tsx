@@ -1,9 +1,10 @@
 'use client';
 import { BillDiscountFields } from './sale-adjustments';
+import { SaleDetails } from './sale-details';
+import { SearchPicker } from '@/components/shared/search-picker';
 import { t } from '@/lib/i18n';
 import { Plus, Minus, Trash2, ChevronDown, UserPlus } from 'lucide-react';
-import { useState } from 'react';
-import { Field, Input, Select, SearchInput } from '@/components/ui';
+import { Field, Input, Select } from '@/components/ui';
 import { MoneyInput } from '@/components/shared/record-utils';
 import { useCustomers, useProducts } from '@/lib/hooks/use-records';
 import { openEditor } from '@/lib/editor-registry';
@@ -155,11 +156,8 @@ export function CustomerPicker({
   onChange: (id: string | null, name: string) => void;
   canAdd?: boolean;
 }) {
-  const { records } = useCustomers();
-  const [search, setSearch] = useState('');
-  const filtered = records.filter(
-    (c) => c.id === value || `${c.name} ${c.phone}`.toLowerCase().includes(search.toLowerCase()),
-  );
+  const { records, loading, error } = useCustomers();
+  const customer = records.find((c) => c.id === value);
   return (
     <div className="customer-picker">
       <div className="field-title">
@@ -171,31 +169,49 @@ export function CustomerPicker({
           </button>
         )}
       </div>
-      <SearchInput
-        value={search}
-        onChange={setSearch}
-        placeholder={t.copy.find_customer_by_name_or_phone}
-      />
-      <Select
-        aria-label={t.copy.select_customer}
-        value={value || ''}
-        onChange={(e) => {
-          const c = records.find((r) => r.id === e.target.value);
-          onChange(c?.id || null, c?.name || 'Walk-in customer');
+      <SearchPicker
+        label="Find customer by name or phone"
+        loading={loading}
+        options={records.map((c) => ({
+          id: c.id,
+          label: c.name,
+          detail: `${c.phone || 'No phone'} · Balance ${formatPKR(c.balance)}`,
+          searchText: `${c.name} ${c.phone}`,
+        }))}
+        emptyText="No customers match. Try another name or phone number."
+        onSelect={(id) => {
+          const c = records.find((c) => c.id === id);
+          if (c) onChange(c.id, c.name);
         }}
-      >
-        <option value="">{t.copy.walk_in_customer}</option>
-        {filtered.map((c) => (
-          <option value={c.id} key={c.id}>
-            {c.name}
-            {t.copy.symbol}
-            {formatPKR(c.balance)}
-          </option>
-        ))}
-      </Select>
+      />
+      <div className="selected-customer">
+        <div>
+          <strong>{customer?.name || (value ? 'Loading customer…' : 'Walk-in customer')}</strong>
+          {customer && (
+            <small>
+              {customer.phone} · Balance {formatPKR(customer.balance)}
+            </small>
+          )}
+        </div>
+        {value && (
+          <button
+            type="button"
+            className="record-link"
+            onClick={() => onChange(null, 'Walk-in customer')}
+          >
+            Use walk-in
+          </button>
+        )}
+      </div>
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
+
 export function PaymentFields({
   value,
   onChange,
@@ -311,13 +327,7 @@ export function InvoiceFields({
         </p>
       )}
       <PaymentFields value={value} onChange={onChange} total={total} />
-      <Field label={t.copy.note}>
-        <textarea
-          className="input"
-          value={value.note}
-          onChange={(e) => onChange({ note: e.target.value })}
-        />
-      </Field>
+      <SaleDetails value={value} onChange={onChange} />
     </div>
   );
 }

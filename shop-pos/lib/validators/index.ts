@@ -66,6 +66,8 @@ export const invoiceSchema = z.object({
   billDiscountType: z.enum(['amount', 'percent']).optional(),
   billDiscountValue: z.number().nonnegative().optional(),
   returns: z.array(saleReturnSchema).max(100).optional(),
+  carNumber: z.string().trim().max(40).optional(),
+  mileage: z.number().int().nonnegative().safe().nullable().optional(),
   raastRef: z.string().max(100),
   note: z.string().max(2000),
 });

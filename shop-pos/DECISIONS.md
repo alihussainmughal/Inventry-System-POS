@@ -21,3 +21,6 @@
 - Backup restore is an atomic replacement of business data. Existing audit evidence is never overwritten or deleted; historical imported audit entries retain original metadata in an attributed import snapshot. A backup must be internally consistent before it can be restored.
 - Local emulators are disposable test infrastructure and reset on restart. Browser-held carts persist separately. The production Firestore project is the durable system of record.
 - Firebase's Node-side Firestore dependency is overridden to `@grpc/grpc-js` 1.14.7 to avoid the older vulnerable version pinned upstream. The production build and emulator transaction/rules suites pass with this override; review it when upgrading Firebase. Development tooling still has moderate transitive advisories; the production dependency audit is clear.
+
+- Car number and whole-kilometre mileage are optional invoice snapshots, preserved in edits, held carts and backups. Sale notes and vehicle details print only when entered; old invoices need no migration.
+- New sale on the POS holds unfinished work before clearing the cart. A completed receipt is already saved and starts a clean cart without creating a held duplicate. Customer and purchase searches display clickable matches and accept Enter; phone and SKU punctuation/spacing do not prevent matching.
