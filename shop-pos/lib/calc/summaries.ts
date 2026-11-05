@@ -1,5 +1,5 @@
 import type { Invoice, InvoiceLine, Product, PurchaseLine, PaymentMode } from '@/lib/types';
-import { lineTotals, appliedPayment } from './invoices';
+import { invoiceAmounts, appliedPayment, type BillDiscount } from './invoices';
 export function invoiceCost(invoice: Pick<Invoice, 'lines'>) {
   return invoice.lines.reduce((n, l) => n + Math.round(l.qty * l.costPrice), 0);
 }
@@ -37,17 +37,18 @@ export function marginPercent(product: Pick<Product, 'purchasePrice' | 'salePric
     ? Math.round(((product.salePrice - product.purchasePrice) / product.salePrice) * 100)
     : 0;
 }
-export function invoicePreview(lines: InvoiceLine[]) {
-  let subtotal = 0,
-    total = 0;
-  for (const line of lines) {
-    try {
-      const value = lineTotals(line);
-      subtotal += value.subtotal;
-      total += value.total;
-    } catch {}
+export function invoicePreview(lines: InvoiceLine[], discount: BillDiscount = {}) {
+  try {
+    const value = invoiceAmounts(lines, discount);
+    return { ...value, discount: value.discountTotal, error: '' };
+  } catch (error) {
+    return {
+      subtotal: 0,
+      total: 0,
+      discount: 0,
+      error: error instanceof Error ? error.message : 'Check the invoice amounts.',
+    };
   }
-  return { subtotal, total, discount: subtotal - total };
 }
 export function purchasePreview(lines: PurchaseLine[]) {
   return lines.reduce((n, l) => n + Math.round(l.qty * l.unitCost), 0);

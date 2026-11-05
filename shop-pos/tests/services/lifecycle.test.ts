@@ -476,3 +476,155 @@ it('rejects stale edits and does not recreate deleted records', async () => {
   await expect(saveExpense(expense, expense.id, ctx)).rejects.toThrow('deleted');
   expect(await listRecords(ctx, 'expenses')).toHaveLength(0);
 });
+
+import { reportReturns, invoiceLedger } from '@/lib/calc/returns';
+import { customerBills } from '@/lib/calc/balances';
+import { parseBackup } from '@/lib/services/backup';
+import { where } from 'firebase/firestore';
+describe('returns and settlement discounts', () => {
+  async function createSale() {
+    const p = await saveProduct(product, undefined, ctx),
+      c = await saveCustomer(customer('Return customer'), undefined, ctx);
+    const i = await saveInvoice(
+      {
+        date: new Date('2026-11-01T07:00:00Z'),
+        customerId: c.id,
+        customerName: c.name,
+        lines: [
+          {
+            productId: p.id,
+            name: p.name,
+            sku: p.sku,
+            qty: 3,
+            unitPrice: 80000,
+            costPrice: 50000,
+            discountType: 'amount',
+            discountValue: 0,
+            lineTotal: 0,
+          },
+        ],
+        billDiscountType: 'amount',
+        billDiscountValue: 30000,
+        paymentMode: 'credit',
+        amountPaid: 0,
+        raastRef: '',
+        note: '',
+      },
+      undefined,
+      ctx,
+    );
+    return { p, c, i };
+  }
+  it('creates, edits and removes a return, reconciling stock, refund, ledger and dated reports', async () => {
+    const { p, c, i } = await createSale();
+    const returned = await saveInvoice(
+      {
+        ...i,
+        returns: [
+          {
+            id: 'ret',
+            date: new Date('2026-11-05T07:00:00Z'),
+            lines: [{ productId: p.id, qty: 1 }],
+            refundAmount: 10000,
+            mode: 'raast',
+            note: 'Wrong size',
+          },
+        ],
+      },
+      i.id,
+      ctx,
+    );
+    expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(18);
+    expect((await listRecords(ctx, 'customers'))[0].balance).toBe(150000);
+    expect(
+      (await listRecords(ctx, 'ledgerEntries')).reduce((n, l) => n + l.debit - l.credit, 0),
+    ).toBe(150000);
+    expect(
+      (await listRecords(ctx, 'invoices', [where('returnPeriods', 'array-contains', '2026-11-05')]))
+        .length,
+    ).toBe(1);
+    const report = aggregateReport([], [], [], [], [], reportReturns([returned]));
+    expect(report.revenue).toBe(-70000);
+    expect(report.cogs).toBe(-50000);
+    expect(report.cashByMode.raast).toBe(-10000);
+    const edited = await saveInvoice(
+      { ...returned, returns: [{ ...returned.returns![0], lines: [{ productId: p.id, qty: 2 }] }] },
+      i.id,
+      ctx,
+    );
+    expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(19);
+    expect((await listRecords(ctx, 'customers')).find((x) => x.id === c.id)?.balance).toBe(80000);
+    expect(
+      parseBackup(JSON.parse(JSON.stringify(await exportBackup(ctx)))).records.invoices[0]
+        .returns?.[0].date,
+    ).toBeInstanceOf(Date);
+    expect((await previewMaintenance('totals', ctx)).changes).toHaveLength(0);
+    await expect(
+      saveInvoice({ ...edited, lines: edited.lines.map((l) => ({ ...l, qty: 1 })) }, i.id, ctx),
+    ).rejects.toThrow('Return quantity exceeds');
+    const without = await saveInvoice({ ...edited, returns: [] }, i.id, ctx);
+    expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(17);
+    expect((await listRecords(ctx, 'customers'))[0].balance).toBe(210000);
+    expect(invoiceLedger(without)).toHaveLength(1);
+    await deleteInvoice(i.id, ctx);
+    expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(20);
+    expect((await listRecords(ctx, 'customers'))[0].balance).toBe(0);
+  });
+  it('payment discount settles bills, edits and deletes atomically without overstating cash', async () => {
+    const { i, c } = await createSale();
+    const p = await saveLedger(
+      {
+        customerId: c.id,
+        date: new Date('2026-11-05T07:00:00Z'),
+        type: 'payment',
+        debit: 0,
+        credit: 210000,
+        discountAmount: 10000,
+        mode: 'cash',
+        note: 'Settled',
+      },
+      undefined,
+      ctx,
+    );
+    const ledger = await listRecords(ctx, 'ledgerEntries');
+    expect((await listRecords(ctx, 'customers'))[0].balance).toBe(0);
+    expect(customerBills([i], ledger).bills[0].remaining).toBe(0);
+    const m = aggregateReport([i], [], [], [], ledger);
+    expect(m.paymentsReceived).toBe(200000);
+    expect(m.paymentDiscounts).toBe(10000);
+    expect(m.netProfit).toBe(50000);
+    await saveLedger({ ...p, type: 'payment', credit: 110000, discountAmount: 10000 }, p.id, ctx);
+    expect((await listRecords(ctx, 'customers'))[0].balance).toBe(100000);
+    await deleteLedger(p.id, ctx);
+    expect((await listRecords(ctx, 'customers'))[0].balance).toBe(210000);
+  });
+  it('keeps return effects consistent when the invoice customer changes and the invoice is deleted', async () => {
+    const { i, p, c } = await createSale();
+    const other = await saveCustomer(customer('Other'), undefined, ctx);
+    const returned = await saveInvoice(
+      {
+        ...i,
+        returns: [
+          {
+            id: 'r',
+            date: new Date('2026-11-05T07:00:00Z'),
+            lines: [{ productId: p.id, qty: 1 }],
+            refundAmount: 0,
+            mode: 'cash',
+            note: '',
+          },
+        ],
+      },
+      i.id,
+      ctx,
+    );
+    await saveInvoice({ ...returned, customerId: other.id }, i.id, ctx);
+    const customers = await listRecords(ctx, 'customers');
+    expect(customers.find((x) => x.id === c.id)?.balance).toBe(0);
+    expect(customers.find((x) => x.id === other.id)?.balance).toBe(140000);
+    await deleteInvoice(i.id, ctx);
+    expect((await listRecords(ctx, 'products'))[0].stockQty).toBe(20);
+    expect((await listRecords(ctx, 'ledgerEntries')).length).toBe(0);
+    expect((await listRecords(ctx, 'customers')).every((x) => x.balance === 0)).toBe(true);
+  });
+});

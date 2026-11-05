@@ -1,6 +1,12 @@
 import { assertCurrent } from './core';
 import { invoiceSchema, type InvoiceForm } from '@/lib/validators';
-import { invoiceTotals, appliedPayment } from '@/lib/calc/invoices';
+import { invoiceTotals } from '@/lib/calc/invoices';
+import {
+  invoiceLedger,
+  invoiceBalanceEffect,
+  netSoldLines,
+  returnPeriods,
+} from '@/lib/calc/returns';
 import { stockDiff } from '@/lib/calc/stock';
 import {
   atomic,
@@ -21,7 +27,7 @@ export async function reconcileInvoice(
   const old = await u.get('invoices', id);
   if (!input && !old) throw new Error('Invoice no longer exists.');
   const computed = input
-    ? invoiceTotals(input.lines, input.amountPaid, input.paymentMode, input.customerId)
+    ? invoiceTotals(input.lines, input.amountPaid, input.paymentMode, input.customerId, input)
     : null;
   const next =
     input && computed
@@ -29,6 +35,7 @@ export async function reconcileInvoice(
           {
             ...input,
             ...computed,
+            returnPeriods: returnPeriods(input.returns),
             invoiceNo:
               old?.invoiceNo ||
               `${shop.invoicePrefix}-${String(shop.nextInvoiceNo).padStart(5, '0')}`,
@@ -38,7 +45,7 @@ export async function reconcileInvoice(
           old,
         )
       : null;
-  const diffs = stockDiff(old?.lines || [], next?.lines || []);
+  const diffs = stockDiff(netSoldLines(old), netSoldLines(next));
   for (const [productId, delta] of Object.entries(diffs)) {
     const product = await u.get('products', productId);
     if (!product)
@@ -71,8 +78,8 @@ export async function reconcileInvoice(
     const customer = await u.get('customers', customerId);
     if (!customer) throw new Error('Customer no longer exists. Choose an existing customer.');
     const delta =
-      (next?.customerId === customerId ? next.balanceDue : 0) -
-      (old?.customerId === customerId ? old.balanceDue : 0);
+      (next?.customerId === customerId ? invoiceBalanceEffect(next) : 0) -
+      (old?.customerId === customerId ? invoiceBalanceEffect(old) : 0);
     u.put('customers', customerId, {
       ...customer,
       balance: customer.balance + delta,
@@ -80,53 +87,19 @@ export async function reconcileInvoice(
     });
     if (next?.customerId === customerId) next.customerName = customer.name;
   }
-  // Deterministic keys make reversal exact; invoice-owned ledger entries can only be edited via this service.
-  const debitId = `invoice_${id}_debit`,
-    paymentId = `invoice_${id}_payment`;
-  const oldDebit = await u.get('ledgerEntries', debitId),
-    oldPayment = await u.get('ledgerEntries', paymentId);
-  if (oldDebit) u.remove('ledgerEntries', debitId);
-  if (oldPayment) u.remove('ledgerEntries', paymentId);
-  if (next?.customerId) {
-    u.put(
-      'ledgerEntries',
-      debitId,
-      stamped(
-        {
-          customerId: next.customerId,
-          date: next.date,
-          type: 'invoice',
-          refInvoiceId: id,
-          debit: next.total,
-          credit: 0,
-          mode: null,
-          note: next.invoiceNo,
-        },
-        debitId,
-        u.now,
-        oldDebit,
-      ),
-    );
-    if (appliedPayment(next) > 0)
-      u.put(
-        'ledgerEntries',
-        paymentId,
-        stamped(
-          {
-            customerId: next.customerId,
-            date: next.date,
-            type: 'payment',
-            refInvoiceId: id,
-            debit: 0,
-            credit: appliedPayment(next),
-            mode: next.paymentMode === 'raast' ? 'raast' : 'cash',
-            note: `Payment · ${next.invoiceNo}`,
-          },
-          paymentId,
-          u.now,
-          oldPayment,
-        ),
-      );
+  // Canonical entries include sale, checkout payment and every return/refund.
+  const previous = old ? invoiceLedger(old) : [];
+  const desired = next ? invoiceLedger(next) : [];
+  for (const key of new Set([...previous, ...desired].map((e) => e.id))) {
+    const oldEntry = await u.get('ledgerEntries', key);
+    const entry = desired.find((e) => e.id === key);
+    if (entry)
+      u.put('ledgerEntries', key, {
+        ...entry,
+        createdAt: oldEntry?.createdAt || u.now,
+        updatedAt: u.now,
+      });
+    else if (oldEntry) u.remove('ledgerEntries', key);
   }
   if (next) {
     u.put('invoices', id, next);

@@ -1,4 +1,5 @@
 'use client';
+import { paymentCash } from '@/lib/calc/balances';
 import { t } from '@/lib/i18n';
 import { Modal, Empty, EditButton, Badge } from '@/components/ui';
 import { openEditor } from '@/lib/editor-registry';
@@ -8,6 +9,8 @@ import { invoiceDrillValue } from '@/lib/calc/summaries';
 import type { PaymentMode } from '@/lib/types';
 import type { ReportData } from '@/lib/hooks/use-report';
 export type DrillKind =
+  | 'returns'
+  | 'discounts'
   | 'revenue'
   | 'cogs'
   | 'grossProfit'
@@ -57,8 +60,24 @@ export function ReportDrilldown({
     (l) =>
       l.type === 'payment' &&
       !l.refInvoiceId &&
+      (!selection?.day || dateKey(l.date) === selection.day) &&
       (!selection?.collectionMode || l.mode === selection.collectionMode),
   );
+  const returns = data.returns.filter(
+    (r) =>
+      (!selection?.day || dateKey(r.date) === selection.day) &&
+      (!selection?.collectionMode || r.mode === selection.collectionMode) &&
+      (!selection?.productId || r.lines.some((l) => l.productId === selection.productId)),
+  );
+  const discounts = payments.filter((l) => (l.discountAmount || 0) > 0);
+  const showReturns =
+    !selection?.paymentMode &&
+    kind &&
+    ['returns', 'revenue', 'cogs', 'grossProfit', 'netProfit', 'cash', 'product'].includes(kind);
+  const showDiscounts =
+    !selection?.paymentMode &&
+    kind &&
+    ['discounts', 'revenue', 'grossProfit', 'netProfit'].includes(kind);
   return (
     <Modal
       open={Boolean(selection)}
@@ -70,7 +89,7 @@ export function ReportDrilldown({
         {(kind === 'grossProfit' || kind === 'netProfit') && (
           <p className="drill-empty">
             Invoice amounts below are gross profit (revenue less cost). Subtract operating expenses
-            to get net profit.
+            to get net profit. Return adjustments and settlement discounts are shown below.
           </p>
         )}
         {showInvoices && (
@@ -185,7 +204,7 @@ export function ReportDrilldown({
                     {l.note} <Badge>{l.mode}</Badge>
                   </p>
                 </div>
-                <span>{formatPKR(l.credit)}</span>
+                <span>{formatPKR(paymentCash(l))}</span>
                 <EditButton
                   label={`Edit payment ${l.note}`}
                   onClick={() => {
@@ -198,6 +217,70 @@ export function ReportDrilldown({
             {!payments.length && (
               <p className="drill-empty">{t.copy.no_separate_customer_payments_in_this_period}</p>
             )}
+          </>
+        )}
+        {showReturns && (
+          <>
+            <div className="drill-group-label">Returns / refunds</div>
+            {returns.map((r) => (
+              <div className="drill-row" key={`${r.invoiceId}-${r.id}`}>
+                <div>
+                  <strong>
+                    {r.invoiceNo} · {r.customerName}
+                  </strong>
+                  <p>
+                    {displayDate(r.date)} · {r.lines.map((l) => `${l.qty} × ${l.name}`).join(', ')}
+                  </p>
+                </div>
+                <span>
+                  {formatPKR(
+                    -(kind === 'cash'
+                      ? r.refundAmount
+                      : kind === 'cogs'
+                        ? r.cost
+                        : kind === 'grossProfit' || kind === 'netProfit'
+                          ? r.total - r.cost
+                          : kind === 'product'
+                            ? r.lines
+                                .filter((l) => l.productId === selection?.productId)
+                                .reduce((n, l) => n + l.total, 0)
+                            : r.total),
+                  )}
+                </span>
+                <EditButton
+                  label={`Edit return on ${r.invoiceNo}`}
+                  onClick={() => {
+                    onClose();
+                    openEditor('invoice', r.invoiceId);
+                  }}
+                />
+              </div>
+            ))}
+          </>
+        )}
+        {showDiscounts && (
+          <>
+            <div className="drill-group-label">Payment settlement discounts</div>
+            {discounts.map((l) => (
+              <div className="drill-row" key={l.id}>
+                <div>
+                  <strong>
+                    {data.customers.find((c) => c.id === l.customerId)?.name || 'Customer'}
+                  </strong>
+                  <p>
+                    {displayDate(l.date)} · Cash received {formatPKR(paymentCash(l))}
+                  </p>
+                </div>
+                <span>{formatPKR(-(l.discountAmount || 0))}</span>
+                <EditButton
+                  label="Edit payment discount"
+                  onClick={() => {
+                    onClose();
+                    openEditor('ledger', l.id);
+                  }}
+                />
+              </div>
+            ))}
           </>
         )}
         {(kind === 'stock' || kind === 'product') && (
@@ -229,7 +312,11 @@ export function ReportDrilldown({
               ))}
           </>
         )}
-        {((showInvoices && !invoices.length && !showExpenses) ||
+        {((showInvoices &&
+          !invoices.length &&
+          !showExpenses &&
+          !returns.length &&
+          !discounts.length) ||
           (showExpenses && !expenses.length && !showInvoices)) && (
           <Empty title={t.copy.no_records_in_this_period} />
         )}

@@ -2,13 +2,12 @@
 import { t } from '@/lib/i18n';
 import { useState } from 'react';
 import Link from 'next/link';
-import { Plus, FileText, ArrowUpRight } from 'lucide-react';
+import { Plus, FileText, RotateCcw } from 'lucide-react';
 import {
   PageHeading,
   Button,
   SearchInput,
   Select,
-  Input,
   Badge,
   EditButton,
   Empty,
@@ -16,13 +15,21 @@ import {
   Modal,
 } from '@/components/ui';
 import { useInvoices, useDebounced } from '@/lib/hooks/use-records';
-import { monthKey, periodRange, displayDate } from '@/lib/dates';
+import { displayDate } from '@/lib/dates';
 import { formatPKR } from '@/lib/money';
 import { openEditor } from '@/lib/editor-registry';
 import { Edited, LoadError } from '@/components/shared/record-utils';
+import { DateFilter, initialDateFilter, dateFilterRange } from '@/components/shared/date-filter';
+import { invoiceBalanceEffect, calculateReturns } from '@/lib/calc/returns';
 import { Receipt } from './receipt';
 import type { Invoice } from '@/lib/types';
-export function InvoicesTable({ records }: { records: Invoice[] }) {
+export function InvoicesTable({
+  records,
+  balances,
+}: {
+  records: Invoice[];
+  balances?: Record<string, number>;
+}) {
   const [receipt, setReceipt] = useState<string | null>(null);
   return (
     <>
@@ -35,88 +42,104 @@ export function InvoicesTable({ records }: { records: Invoice[] }) {
               <th>{t.copy.date}</th>
               <th>{t.copy.payment}</th>
               <th>{t.copy.total}</th>
-              <th>{t.copy.balance_due}</th>
+              <th>{balances ? 'Remaining balance' : 'Invoice balance'}</th>
               <th />
             </tr>
           </thead>
           <tbody>
-            {records.map((i) => (
-              <tr key={i.id}>
-                <td>
-                  <button className="record-link" onClick={() => openEditor('invoice', i.id)}>
-                    <strong>{i.invoiceNo}</strong>
-                  </button>
-                  <details className="invoice-row-details">
-                    <summary>
-                      {i.lines.length}
-                      {t.copy.items}
-                      <Edited record={i} />
-                    </summary>
-                    {i.lines.map((l, n) => (
-                      <div key={n}>
-                        {l.qty}
-                        {t.copy.symbol_2}
-                        {l.name}
-                        {t.copy.symbol}
-                        {formatPKR(l.lineTotal)}
-                      </div>
-                    ))}
-                  </details>
-                </td>
-                <td>
-                  {i.customerId ? (
-                    <Link className="record-link" href={`/customers/${i.customerId}`}>
-                      {i.customerName}
-                    </Link>
-                  ) : (
-                    <span className="muted">{t.copy.walk_in_customer}</span>
-                  )}
-                </td>
-                <td>{displayDate(i.date, 'dd MMM yyyy')}</td>
-                <td>
-                  <Badge
-                    tone={
-                      i.paymentMode === 'credit'
-                        ? 'amber'
-                        : i.paymentMode === 'raast'
-                          ? 'blue'
-                          : 'green'
-                    }
-                  >
-                    {i.paymentMode === 'credit'
-                      ? 'Udhar'
-                      : i.paymentMode === 'raast'
-                        ? 'Raast'
-                        : 'Cash'}
-                  </Badge>
-                </td>
-                <td className="money">
-                  <strong>{formatPKR(i.total)}</strong>
-                  <span className="subtext">
-                    {t.copy.paid_2}
-                    {formatPKR(Math.min(i.total, i.amountPaid))}
-                  </span>
-                </td>
-                <td className={i.balanceDue > 0 ? 'text-red money' : 'muted'}>
-                  {i.balanceDue > 0 ? formatPKR(i.balanceDue) : 'Paid in full'}
-                </td>
-                <td>
-                  <div className="row-actions">
-                    <button
-                      className="icon-btn"
-                      aria-label={`View receipt ${i.invoiceNo}`}
-                      onClick={() => setReceipt(i.id)}
-                    >
-                      <FileText size={14} />
+            {records.map((i) => {
+              const due = balances?.[i.id] ?? Math.max(invoiceBalanceEffect(i), 0);
+              return (
+                <tr key={i.id}>
+                  <td>
+                    <button className="record-link" onClick={() => openEditor('invoice', i.id)}>
+                      <strong>{i.invoiceNo}</strong>
                     </button>
-                    <EditButton
-                      label={`Edit ${i.invoiceNo}`}
-                      onClick={() => openEditor('invoice', i.id)}
-                    />
-                  </div>
-                </td>
-              </tr>
-            ))}
+                    <details className="invoice-row-details">
+                      <summary>
+                        {i.lines.length}
+                        {t.copy.items}
+                        <Edited record={i} />
+                      </summary>
+                      {i.lines.map((l, n) => (
+                        <div key={n}>
+                          {l.qty}
+                          {t.copy.symbol_2}
+                          {l.name}
+                          {t.copy.symbol}
+                          {formatPKR(l.lineTotal)}
+                        </div>
+                      ))}
+                      {(i.returns || []).length > 0 && (
+                        <div>
+                          Returned:{' '}
+                          {formatPKR(calculateReturns(i).reduce((n, r) => n + r.total, 0))}
+                        </div>
+                      )}
+                    </details>
+                  </td>
+                  <td>
+                    {i.customerId ? (
+                      <Link className="record-link" href={`/customers/${i.customerId}`}>
+                        {i.customerName}
+                      </Link>
+                    ) : (
+                      <span className="muted">{t.copy.walk_in_customer}</span>
+                    )}
+                  </td>
+                  <td>{displayDate(i.date, 'dd MMM yyyy')}</td>
+                  <td>
+                    <Badge
+                      tone={
+                        i.paymentMode === 'credit'
+                          ? 'amber'
+                          : i.paymentMode === 'raast'
+                            ? 'blue'
+                            : 'green'
+                      }
+                    >
+                      {i.paymentMode === 'credit'
+                        ? 'Udhar'
+                        : i.paymentMode === 'raast'
+                          ? 'Raast'
+                          : 'Cash'}
+                    </Badge>
+                  </td>
+                  <td className="money">
+                    <strong>{formatPKR(i.total)}</strong>
+                    <span className="subtext">
+                      {t.copy.paid_2}
+                      {formatPKR(Math.min(i.total, i.amountPaid))}
+                    </span>
+                  </td>
+                  <td className={due > 0 ? 'text-red money' : 'muted'}>
+                    {due > 0 ? formatPKR(due) : 'Settled'}
+                  </td>
+                  <td>
+                    <div className="row-actions">
+                      <button
+                        className="icon-btn"
+                        aria-label={`Return items on ${i.invoiceNo}`}
+                        onClick={() => openEditor('invoice', i.id)}
+                      >
+                        <RotateCcw size={14} />
+                      </button>
+                      <button
+                        className="icon-btn"
+                        aria-label={`View receipt ${i.invoiceNo}`}
+                        onClick={() => setReceipt(i.id)}
+                      >
+                        <FileText size={14} />
+                      </button>
+                      <EditButton
+                        label={`Edit ${i.invoiceNo}`}
+                        onClick={() => openEditor('invoice', i.id)}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -131,10 +154,10 @@ export function InvoicesTable({ records }: { records: Invoice[] }) {
   );
 }
 export function InvoicesPage() {
-  const [month, setMonth] = useState(monthKey());
+  const [dateFilter, setDateFilter] = useState(initialDateFilter);
   const [count, setCount] = useState(100);
   const { records, loading, error } = useInvoices({
-    ...(month ? periodRange(month) : {}),
+    ...dateFilterRange(dateFilter),
     limit: count,
   });
   const [search, setSearch] = useState('');
@@ -143,7 +166,12 @@ export function InvoicesPage() {
   const filtered = records.filter(
     (i) =>
       `${i.invoiceNo} ${i.customerName}`.toLowerCase().includes(term) &&
-      (mode === 'all' || (mode === 'unpaid' ? i.balanceDue > 0 : i.paymentMode === mode)),
+      (mode === 'all' ||
+        (mode === 'unpaid'
+          ? invoiceBalanceEffect(i) > 0
+          : mode === 'returns'
+            ? Boolean(i.returns?.length)
+            : i.paymentMode === mode)),
   );
   return (
     <>
@@ -173,10 +201,10 @@ export function InvoicesPage() {
         </div>
         <div>
           <div>
-            <small>{t.copy.sales_revenue}</small>
+            <small>Invoice sales</small>
             <strong>
               {formatPKR(filtered.reduce((n, i) => n + i.total, 0))}
-              <span>{t.copy.after_discounts}</span>
+              <span>Before returns and payment discounts</span>
             </strong>
           </div>
         </div>
@@ -184,7 +212,7 @@ export function InvoicesPage() {
           <div>
             <small>{t.copy.unpaid_on_invoices}</small>
             <strong className="text-red">
-              {formatPKR(filtered.reduce((n, i) => n + i.balanceDue, 0))}
+              {formatPKR(filtered.reduce((n, i) => n + Math.max(invoiceBalanceEffect(i), 0), 0))}
               <span>{t.copy.later_ledger_payments_appear_on_customer_balances}</span>
             </strong>
           </div>
@@ -198,12 +226,12 @@ export function InvoicesPage() {
             onChange={setSearch}
             placeholder={t.copy.search_invoice_or_customer}
           />
-          <Input
-            type="month"
-            aria-label={t.copy.invoice_month}
-            value={month}
-            onChange={(e) => setMonth(e.target.value)}
-            className="month-picker"
+          <DateFilter
+            value={dateFilter}
+            onChange={(v) => {
+              setDateFilter(v);
+              setCount(100);
+            }}
           />
           <Select
             aria-label={t.copy.filter_payments}
@@ -214,12 +242,9 @@ export function InvoicesPage() {
             <option value="cash">{t.copy.cash}</option>
             <option value="raast">{t.copy.raast}</option>
             <option value="credit">{t.copy.credit_udhar}</option>
+            <option value="returns">With returned items</option>
             <option value="unpaid">{t.copy.unpaid_balance}</option>
           </Select>
-          <Button variant="ghost" onClick={() => setMonth('')}>
-            {t.copy.all_dates_2}
-            <ArrowUpRight size={13} />
-          </Button>
         </div>
         {loading ? (
           <Skeleton />

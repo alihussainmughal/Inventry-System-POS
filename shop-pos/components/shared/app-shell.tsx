@@ -167,7 +167,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             {t.copy.reconnect_to_save_transactions}
           </div>
         )}
-        <main className="page-content">{children}</main>
+        <main className={`page-content ${path === '/pos' ? 'pos-page-content' : ''}`}>
+          {children}
+        </main>
         <footer className="app-footer">
           <span>
             {t.copy.motor_co}

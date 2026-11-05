@@ -1,4 +1,5 @@
 'use client';
+import { calculateReturns, invoiceBalanceEffect } from '@/lib/calc/returns';
 import { t } from '@/lib/i18n';
 import { useState } from 'react';
 import { Printer, Plus, Pencil, Check } from 'lucide-react';
@@ -86,9 +87,23 @@ export function Receipt({ id, onNew }: { id: string; onNew?: () => void }) {
           </div>
           <div>
             <span>{t.copy.balance_due}</span>
-            <strong>{formatPKR(record.balanceDue)}</strong>
+            <strong>{formatPKR(invoiceBalanceEffect(record))}</strong>
           </div>
         </div>
+        {calculateReturns(record).map((r) => (
+          <section className="receipt-return" key={r.id}>
+            <h3>Return · {displayDate(r.date)}</h3>
+            {r.lines.map((l, n) => (
+              <p key={n}>
+                {l.qty} × {l.name} · {formatPKR(l.total)}
+              </p>
+            ))}
+            <p>
+              Refund: {formatPKR(r.refundAmount)} ({r.mode})
+            </p>
+            <p>Balance reduction: {formatPKR(r.balanceReduction)}</p>
+          </section>
+        ))}
         {record.raastRef && (
           <p>
             {t.copy.reference}
@@ -114,7 +129,7 @@ export function Receipt({ id, onNew }: { id: string; onNew?: () => void }) {
         </Button>
         <Button variant="secondary" onClick={() => openEditor('invoice', id)}>
           <Pencil size={14} />
-          {t.copy.edit_invoice}
+          Edit invoice / return items
         </Button>
         {onNew && (
           <Button onClick={onNew}>

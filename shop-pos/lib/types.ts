@@ -51,6 +51,14 @@ export interface InvoiceLine {
   discountValue: number;
   lineTotal: number;
 }
+export interface SaleReturn {
+  id: string;
+  date: Date;
+  lines: { productId: string; qty: number }[];
+  refundAmount: number;
+  mode: 'cash' | 'raast';
+  note: string;
+}
 export interface Invoice extends Base {
   invoiceNo: string;
   date: Date;
@@ -64,14 +72,19 @@ export interface Invoice extends Base {
   amountPaid: number;
   change: number;
   balanceDue: number;
+  billDiscountType?: 'amount' | 'percent';
+  billDiscountValue?: number;
+  returns?: SaleReturn[];
+  returnPeriods?: string[];
   raastRef: string;
   note: string;
 }
 export interface LedgerEntry extends Base {
   customerId: string;
   date: Date;
-  type: 'opening' | 'invoice' | 'payment' | 'adjustment';
+  type: 'opening' | 'invoice' | 'payment' | 'adjustment' | 'return';
   refInvoiceId: string | null;
+  discountAmount?: number;
   debit: number;
   credit: number;
   mode: 'cash' | 'raast' | null;

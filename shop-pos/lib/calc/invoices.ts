@@ -25,19 +25,55 @@ export function lineTotals(
   if (discount > subtotal) throw new Error('Discount cannot exceed the line subtotal.');
   return { subtotal, discount, total: subtotal - discount };
 }
+export interface BillDiscount {
+  billDiscountType?: 'amount' | 'percent';
+  billDiscountValue?: number;
+}
+export function invoiceAmounts(lines: InvoiceLine[], discount: BillDiscount = {}) {
+  const lineValues = lines.map((line) => {
+    safeMoney(line.costPrice);
+    return lineTotals(line);
+  });
+  const subtotal = safeMoney(lineValues.reduce((n, l) => n + l.subtotal, 0));
+  const afterLines = safeMoney(lineValues.reduce((n, l) => n + l.total, 0));
+  const billValue = discount.billDiscountValue || 0;
+  const billDiscount =
+    discount.billDiscountType === 'percent'
+      ? billValue <= 100 && billValue >= 0
+        ? Math.round((afterLines * billValue) / 100)
+        : NaN
+      : billValue;
+  safeMoney(billDiscount);
+  if (billDiscount > afterLines) throw new Error('Bill discount cannot exceed the items total.');
+  let cumulative = 0,
+    allocated = 0;
+  const computed = lines.map((line, index) => {
+    cumulative += lineValues[index].total;
+    const cumulativeDiscount = afterLines
+      ? Math.round((billDiscount * cumulative) / afterLines)
+      : 0;
+    const share = cumulativeDiscount - allocated;
+    allocated = cumulativeDiscount;
+    return { ...line, lineTotal: lineValues[index].total - share };
+  });
+  return {
+    lines: computed,
+    subtotal,
+    discountTotal: subtotal - afterLines + billDiscount,
+    total: afterLines - billDiscount,
+    billDiscount,
+  };
+}
 export function invoiceTotals(
   lines: InvoiceLine[],
   amountPaid: number,
   paymentMode: PaymentMode,
   customerId: string | null,
+  discount: BillDiscount = {},
 ) {
   if (!lines.length) throw new Error('Add at least one item.');
-  const computed = lines.map((line) => {
-    safeMoney(line.costPrice);
-    return { ...line, lineTotal: lineTotals(line).total };
-  });
-  const subtotal = safeMoney(lines.reduce((sum, line) => sum + lineTotals(line).subtotal, 0));
-  const total = safeMoney(computed.reduce((sum, line) => sum + line.lineTotal, 0));
+  const amounts = invoiceAmounts(lines, discount);
+  const { total } = amounts;
   safeMoney(amountPaid);
   if (paymentMode === 'credit' && !customerId)
     throw new Error('Credit sales require a registered customer.');
@@ -46,9 +82,9 @@ export function invoiceTotals(
   if (paymentMode !== 'cash' && amountPaid > total)
     throw new Error('Only cash payments can include change.');
   return {
-    lines: computed,
-    subtotal,
-    discountTotal: subtotal - total,
+    lines: amounts.lines,
+    subtotal: amounts.subtotal,
+    discountTotal: amounts.discountTotal,
     total,
     amountPaid,
     change: Math.max(amountPaid - total, 0),

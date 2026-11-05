@@ -38,6 +38,21 @@ export const invoiceLineSchema = z.object({
   discountValue: z.number().nonnegative(),
   lineTotal: money,
 });
+export const saleReturnSchema = z.object({
+  id: z
+    .string()
+    .min(1)
+    .max(100)
+    .regex(/^[A-Za-z0-9_-]+$/),
+  date: z.date(),
+  lines: z
+    .array(z.object({ productId: z.string().min(1), qty: quantity.positive() }))
+    .min(1)
+    .max(60),
+  refundAmount: money,
+  mode: z.enum(['cash', 'raast']),
+  note: z.string().max(2000),
+});
 export const invoiceSchema = z.object({
   date: z.date(),
   customerId: z.string().nullable(),
@@ -48,6 +63,9 @@ export const invoiceSchema = z.object({
     .max(60, 'Use up to 60 lines per invoice.'),
   paymentMode: z.enum(['cash', 'raast', 'credit']),
   amountPaid: money,
+  billDiscountType: z.enum(['amount', 'percent']).optional(),
+  billDiscountValue: z.number().nonnegative().optional(),
+  returns: z.array(saleReturnSchema).max(100).optional(),
   raastRef: z.string().max(100),
   note: z.string().max(2000),
 });
@@ -59,9 +77,17 @@ export const ledgerSchema = z
     type: z.enum(['opening', 'payment', 'adjustment']),
     debit: money,
     credit: money,
+    discountAmount: money.optional(),
     mode: z.enum(['cash', 'raast']).nullable(),
     note: z.string().max(2000),
   })
+  .refine(
+    (v) => (v.discountAmount || 0) <= v.credit && (v.type === 'payment' || !v.discountAmount),
+    {
+      message: 'Discount must be part of a payment and cannot exceed the amount settled.',
+      path: ['discountAmount'],
+    },
+  )
   .refine((v) => !(v.debit > 0 && v.credit > 0), {
     message: 'Enter a debit OR a credit, not both.',
     path: ['credit'],

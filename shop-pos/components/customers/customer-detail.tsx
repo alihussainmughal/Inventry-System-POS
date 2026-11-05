@@ -4,12 +4,21 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, Plus, Printer, Download, Phone, MapPin, Pencil } from 'lucide-react';
 import Papa from 'papaparse';
-import { PageHeading, Button, Input, EditButton, Skeleton, Empty, Badge } from '@/components/ui';
+import {
+  PageHeading,
+  Button,
+  Input,
+  EditButton,
+  Skeleton,
+  Empty,
+  Badge,
+  Select,
+} from '@/components/ui';
 import { useRecord, useRecords } from '@/lib/hooks/use-records';
 import { openEditor } from '@/lib/editor-registry';
 import { formatPKR, rupees } from '@/lib/money';
-import { dateKey, displayDate, monthKey } from '@/lib/dates';
-import { statement } from '@/lib/calc/balances';
+import { dateKey, displayDate } from '@/lib/dates';
+import { statement, customerBills } from '@/lib/calc/balances';
 import { InvoicesTable } from '@/components/pos/invoices-page';
 import { Edited, LoadError } from '@/components/shared/record-utils';
 import { download } from '@/lib/utils';
@@ -17,9 +26,21 @@ export function CustomerDetail({ id }: { id: string }) {
   const { record: customer, loading, error } = useRecord('customers', id);
   const ledger = useRecords('ledgerEntries', { customerId: id, direction: 'asc' });
   const invoices = useRecords('invoices', { customerId: id });
-  const [tab, setTab] = useState('ledger');
-  const [from, setFrom] = useState(`${monthKey()}-01`);
+  const [tab, setTab] = useState('bills');
+  const [billStatus, setBillStatus] = useState('unpaid');
+  const [from, setFrom] = useState('');
   const [to, setTo] = useState(dateKey());
+  const allocation = customerBills(invoices.records, ledger.records);
+  const balances = Object.fromEntries(allocation.bills.map((b) => [b.invoice.id, b.remaining]));
+  const billRecords = allocation.bills
+    .filter(
+      (b) =>
+        (billStatus === 'all' || (billStatus === 'unpaid' ? b.remaining > 0 : b.remaining === 0)) &&
+        (!from || dateKey(b.invoice.date) >= from) &&
+        (!to || dateKey(b.invoice.date) <= to),
+    )
+    .map((b) => b.invoice)
+    .reverse();
   const all = statement(ledger.records);
   const entries = all.filter(
     (e) => (!from || dateKey(e.date) >= from) && (!to || dateKey(e.date) <= to),
@@ -87,6 +108,12 @@ export function CustomerDetail({ id }: { id: string }) {
       <LoadError error={ledger.error || invoices.error} />
       <div className="panel">
         <div className="tabs no-print">
+          <button className={tab === 'bills' ? 'active' : ''} onClick={() => setTab('bills')}>
+            Bills & balances{' '}
+            <span className="count-pill">
+              {allocation.bills.filter((b) => b.remaining > 0).length} unpaid
+            </span>
+          </button>
           <button className={tab === 'ledger' ? 'active' : ''} onClick={() => setTab('ledger')}>
             {t.copy.ledger_statement}
           </button>
@@ -98,7 +125,79 @@ export function CustomerDetail({ id }: { id: string }) {
             <span className="count-pill">{invoices.records.length}</span>
           </button>
         </div>
-        {tab === 'ledger' ? (
+        {tab === 'bills' ? (
+          <>
+            <div className="toolbar no-print">
+              <Select
+                aria-label="Bill status"
+                value={billStatus}
+                onChange={(e) => setBillStatus(e.target.value)}
+              >
+                <option value="unpaid">Unpaid bills</option>
+                <option value="paid">Settled bills</option>
+                <option value="all">All bills</option>
+              </Select>
+              <label className="date-label">
+                From
+                <Input
+                  type="date"
+                  aria-label="Bills from date"
+                  value={from}
+                  onChange={(e) => setFrom(e.target.value)}
+                />
+              </label>
+              <label className="date-label">
+                To
+                <Input
+                  type="date"
+                  aria-label="Bills to date"
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                />
+              </label>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setFrom('');
+                  setTo('');
+                }}
+              >
+                All dates
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setFrom(dateKey());
+                  setTo(dateKey());
+                }}
+              >
+                Today
+              </Button>
+            </div>
+            <p className="bill-allocation-note">
+              Live remaining balances include later payments, discounts and returns. Unallocated
+              payments settle opening/adjustment debt first, then the oldest bills.
+              Opening/adjustment balance: <strong>{formatPKR(allocation.otherBalance)}</strong>
+              {allocation.creditBalance > 0 && (
+                <>
+                  {' '}
+                  · Customer credit: <strong>{formatPKR(allocation.creditBalance)}</strong>
+                </>
+              )}
+              .
+            </p>
+            {invoices.loading || ledger.loading ? (
+              <Skeleton />
+            ) : billRecords.length ? (
+              <InvoicesTable records={billRecords} balances={balances} />
+            ) : (
+              <Empty
+                title="No bills match these filters"
+                text="Choose All dates or All bills to see more records."
+              />
+            )}
+          </>
+        ) : tab === 'ledger' ? (
           <>
             <div className="toolbar no-print">
               <label className="date-label">
@@ -183,7 +282,11 @@ export function CustomerDetail({ id }: { id: string }) {
                             <Badge tone={e.type === 'payment' ? 'green' : 'neutral'}>
                               {e.type}
                             </Badge>{' '}
-                            {e.mode || ''} <Edited record={e} />
+                            {e.mode || ''}{' '}
+                            {!!e.discountAmount && (
+                              <span> · Discount {formatPKR(e.discountAmount)}</span>
+                            )}{' '}
+                            <Edited record={e} />
                           </span>
                         </td>
                         <td className="money">{e.debit ? formatPKR(e.debit) : '—'}</td>
@@ -223,7 +326,7 @@ export function CustomerDetail({ id }: { id: string }) {
         ) : invoices.loading ? (
           <Skeleton />
         ) : invoices.records.length ? (
-          <InvoicesTable records={invoices.records} />
+          <InvoicesTable records={invoices.records} balances={balances} />
         ) : (
           <Empty
             title={t.copy.no_purchases_yet}

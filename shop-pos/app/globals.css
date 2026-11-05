@@ -3129,3 +3129,232 @@ td .subtext {
     display: none !important;
   }
 }
+
+/* POS: product browsing and checkout scroll independently on desktop. */
+@media (min-width: 1050px) {
+  .pos-page-content {
+    flex: 0 0 calc(100dvh - 112px);
+    height: calc(100dvh - 112px);
+    max-height: calc(100dvh - 112px);
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pos-page-content > .page-heading {
+    flex-shrink: 0;
+  }
+  .pos-layout {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr) 410px;
+    align-items: stretch;
+    overflow: hidden;
+  }
+  .pos-catalog {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 8px;
+  }
+  .pos-layout .cart {
+    min-height: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .cart > .panel-header {
+    flex-shrink: 0;
+  }
+  .cart-scroll-body {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+}
+.product-card {
+  position: relative;
+}
+.product-card > :not(button) {
+  pointer-events: none;
+}
+.product-add-surface {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  border-radius: inherit;
+  z-index: 1;
+}
+.product-add-surface:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: -3px;
+}
+.product-edit-control {
+  position: absolute;
+  bottom: 6px;
+  right: 6px;
+  z-index: 2;
+  opacity: 0.6;
+}
+.product-card .product-card-bottom {
+  padding-right: 14px;
+}
+.product-card .add-product {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.sale-line-pricing,
+.bill-discount-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 12px 0;
+}
+.sale-line-pricing .input {
+  font-size: 13px;
+}
+.bill-discount-fields {
+  grid-template-columns: 100px minmax(0, 1fr);
+}
+.cart-customer > .field {
+  margin-bottom: 12px;
+}
+.cart-scroll-body {
+  min-width: 0;
+}
+.return-section {
+  margin-top: 26px;
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+}
+.section-heading {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+.section-heading h3 {
+  font-size: 15px;
+  margin: 0 0 6px;
+}
+.section-heading p,
+.return-section > .muted {
+  color: #718096;
+  font-size: 12px;
+}
+.return-card {
+  background: #f8fafc;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  margin: 14px 0;
+  display: grid;
+  gap: 12px;
+}
+.return-items {
+  display: grid;
+  gap: 10px;
+}
+.return-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  font-size: 12px;
+}
+.payment-discount {
+  display: grid;
+  gap: 6px;
+  background: #edf8f3;
+  padding: 12px;
+  border-radius: 8px;
+}
+.payment-discount small,
+.bill-allocation-note {
+  color: #64748b;
+  font-size: 12px;
+}
+.bill-allocation-note {
+  padding: 0 20px 16px;
+  line-height: 1.7;
+}
+.payment-balance {
+  background: #f2f5ff;
+  padding: 12px;
+  border-radius: 8px;
+}
+.date-filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.date-filter .input {
+  width: auto;
+  min-width: 120px;
+}
+.date-filter label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+}
+.purchase-lines-table {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.purchase-column-labels,
+.purchase-entry-row {
+  display: grid;
+  grid-template-columns: minmax(190px, 2fr) 70px minmax(100px, 1fr) 95px 28px;
+  align-items: center;
+  gap: 10px;
+  min-width: 570px;
+  padding: 12px;
+}
+.purchase-column-labels {
+  background: #f6f8fc;
+  font-size: 10px;
+  text-transform: uppercase;
+  color: #64748b;
+}
+.purchase-entry-row + .purchase-entry-row {
+  border-top: 1px solid var(--line);
+}
+.purchase-item-cell {
+  display: grid;
+  gap: 5px;
+}
+.purchase-item-cell .input {
+  font-size: 12px;
+}
+.purchase-item-cell input {
+  border: 0;
+  background: transparent;
+  padding: 4px 2px;
+  height: auto;
+}
+@media (min-width: 800px) {
+  .drawer:has(.purchase-lines-table) {
+    width: 850px;
+    max-width: 95vw;
+  }
+}
+@media (max-width: 1049px) {
+  .cart-scroll-body {
+    overflow: visible;
+  }
+}
+@media print {
+  .product-edit-control,
+  .return-section button {
+    display: none;
+  }
+}

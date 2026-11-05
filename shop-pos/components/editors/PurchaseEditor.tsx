@@ -32,7 +32,7 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
     defaultValues: record || {
       date: new Date(),
       supplierName: '',
-      lines: [],
+      lines: [{ productId: null, name: '', qty: 1, unitCost: 0, lineTotal: 0 }],
       paidAmount: 0,
       addToInventory: true,
       note: '',
@@ -82,43 +82,58 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
           <input type="checkbox" {...register('addToInventory')} />
           {t.copy.add_linked_product_quantities_to_inventory}
         </label>
-        <Field label={t.copy.add_an_inventory_product}>
-          <Select
-            value=""
-            onChange={(e) => {
-              const p = records.find((p) => p.id === e.target.value);
-              if (p)
-                setValue('lines', [
-                  ...value.lines,
-                  {
-                    productId: p.id,
-                    name: p.name,
-                    qty: 1,
-                    unitCost: p.purchasePrice,
-                    lineTotal: p.purchasePrice,
-                  },
-                ]);
-            }}
-          >
-            <option value="">{t.copy.choose_product}</option>
-            {records.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-                {t.copy.symbol}
-                {p.sku}
-              </option>
-            ))}
-          </Select>
-        </Field>
-        {value.lines.map((line, index) => (
-          <div className="purchase-line" key={index}>
-            <div className="purchase-line-header">
-              <Field label={line.productId ? 'Linked product name' : 'Item description'}>
+        <div className="purchase-lines-table">
+          <div className="purchase-column-labels">
+            <span>Product / description</span>
+            <span>Qty</span>
+            <span>Unit cost</span>
+            <span>Total</span>
+            <span />
+          </div>
+          {value.lines.map((line, index) => (
+            <div className="purchase-entry-row" key={index}>
+              <div className="purchase-item-cell">
+                <Select
+                  aria-label={`Product for purchase line ${index + 1}`}
+                  value={line.productId || ''}
+                  onChange={(e) => {
+                    const p = records.find((p) => p.id === e.target.value);
+                    update(
+                      index,
+                      p
+                        ? { productId: p.id, name: p.name, unitCost: p.purchasePrice }
+                        : { productId: null, name: '' },
+                    );
+                  }}
+                >
+                  <option value="">Free-text item</option>
+                  {records.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} · {p.sku}
+                    </option>
+                  ))}
+                </Select>
                 <Input
+                  aria-label={`Description for purchase line ${index + 1}`}
+                  placeholder="Item description"
                   value={line.name}
                   onChange={(e) => update(index, { name: e.target.value })}
                 />
-              </Field>
+              </div>
+              <Input
+                aria-label={`Quantity for purchase line ${index + 1}`}
+                type="number"
+                min="0.001"
+                step="0.001"
+                value={line.qty}
+                onChange={(e) => update(index, { qty: Number(e.target.value) })}
+              />
+              <MoneyInput
+                label={`Unit cost for purchase line ${index + 1}`}
+                value={line.unitCost}
+                onChange={(v) => update(index, { unitCost: v })}
+              />
+              <strong className="money">{formatPKR(Math.round(line.qty * line.unitCost))}</strong>
               <button
                 type="button"
                 className="icon-btn"
@@ -133,33 +148,8 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
                 <Trash2 size={15} />
               </button>
             </div>
-            <div className="form-grid">
-              <Field label={t.copy.quantity}>
-                <Input
-                  type="number"
-                  min="0.001"
-                  step="0.001"
-                  value={line.qty}
-                  onChange={(e) => update(index, { qty: Number(e.target.value) })}
-                />
-              </Field>
-              <Field label={t.copy.unit_cost}>
-                <MoneyInput
-                  value={line.unitCost}
-                  onChange={(v) => update(index, { unitCost: v })}
-                />
-              </Field>
-            </div>
-            <div className="purchase-line-total">
-              <span>
-                {line.productId
-                  ? 'Updates inventory when enabled'
-                  : 'Untracked item · no stock changes'}
-              </span>
-              <strong>{formatPKR(Math.round(line.qty * line.unitCost))}</strong>
-            </div>
-          </div>
-        ))}
+          ))}
+        </div>
         <Button
           type="button"
           variant="secondary"
@@ -171,7 +161,7 @@ export function PurchaseEditor({ record }: { record?: Purchase }) {
           }
         >
           <Plus size={14} />
-          {t.copy.add_a_free_text_item}
+          Add product / item
         </Button>
         <div className="invoice-totals">
           <div className="grand-total">

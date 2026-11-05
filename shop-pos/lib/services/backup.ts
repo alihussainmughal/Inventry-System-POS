@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { dateKey } from '@/lib/dates';
 import {
   productSchema,
   customerSchema,
@@ -8,7 +9,9 @@ import {
   settingsSchema,
   money,
   quantity,
+  saleReturnSchema,
 } from '@/lib/validators';
+import { calculateReturns, invoiceLedger, returnPeriods } from '@/lib/calc/returns';
 import { invoiceTotals } from '@/lib/calc/invoices';
 import { purchaseTotals } from '@/lib/calc/purchases';
 import { ledgerEffect } from '@/lib/calc/balances';
@@ -44,6 +47,8 @@ const schemas = {
     ...base,
     date,
     invoiceNo: z.string().min(1),
+    returns: z.array(saleReturnSchema.extend({ date })).optional(),
+    returnPeriods: z.array(z.string()).optional(),
     subtotal: money,
     discountTotal: money,
     total: money,
@@ -54,10 +59,11 @@ const schemas = {
     ...base,
     date,
     customerId: z.string().min(1),
-    type: z.enum(['opening', 'invoice', 'payment', 'adjustment']),
+    type: z.enum(['opening', 'invoice', 'payment', 'adjustment', 'return']),
     refInvoiceId: z.string().nullable(),
     debit: money,
     credit: money,
+    discountAmount: money.optional(),
     mode: z.enum(['cash', 'raast']).nullable(),
     note: z.string(),
   }),
@@ -144,7 +150,7 @@ export function parseBackup(raw: unknown): Backup {
       throw new Error(`Missing customer for ${i.invoiceNo}.`);
     if (i.lines.some((l) => !products.has(l.productId)))
       throw new Error(`Missing product for ${i.invoiceNo}.`);
-    const computed = invoiceTotals(i.lines, i.amountPaid, i.paymentMode, i.customerId);
+    const computed = invoiceTotals(i.lines, i.amountPaid, i.paymentMode, i.customerId, i);
     if (
       computed.total !== i.total ||
       computed.balanceDue !== i.balanceDue ||
@@ -154,23 +160,28 @@ export function parseBackup(raw: unknown): Backup {
       canonical(computed.lines) !== canonical(i.lines)
     )
       throw new Error(`Inconsistent invoice ${i.invoiceNo}. Recalculate totals before exporting.`);
+    calculateReturns(i);
+    if (canonical(i.returnPeriods || []) !== canonical(returnPeriods(i.returns)))
+      throw new Error('Return date index is inconsistent.');
     const related = records.ledgerEntries.filter((l) => l.refInvoiceId === i.id);
-    if (i.customerId) {
-      const debit = related.find((l) => l.id === `invoice_${i.id}_debit`),
-        paid = related.find((l) => l.id === `invoice_${i.id}_payment`);
-      if (
-        !debit ||
-        debit.debit !== i.total ||
-        debit.credit !== 0 ||
-        debit.customerId !== i.customerId ||
-        related.some((l) => l.customerId !== i.customerId) ||
-        related.reduce((n, l) => n + ledgerEffect(l), 0) !== i.balanceDue ||
-        (Math.min(i.amountPaid, i.total) > 0 &&
-          (!paid || paid.credit !== Math.min(i.amountPaid, i.total)))
+    const expected = invoiceLedger(i);
+    if (
+      related.length !== expected.length ||
+      expected.some(
+        (e) =>
+          !related.some(
+            (l) =>
+              l.id === e.id &&
+              l.type === e.type &&
+              l.customerId === e.customerId &&
+              l.debit === e.debit &&
+              l.credit === e.credit &&
+              l.mode === e.mode &&
+              dateKey(l.date) === dateKey(e.date),
+          ),
       )
-        throw new Error(`Inconsistent ledger for ${i.invoiceNo}. Recalculate totals first.`);
-    } else if (related.length)
-      throw new Error(`Walk-in invoice ${i.invoiceNo} has customer ledger entries.`);
+    )
+      throw new Error(`Inconsistent ledger for ${i.invoiceNo}. Recalculate totals first.`);
   }
   for (const customer of records.customers) {
     const opening = records.ledgerEntries.filter(
@@ -179,24 +190,15 @@ export function parseBackup(raw: unknown): Backup {
     if (opening.length > 1 || opening.some((l) => l.id !== `opening_${customer.id}`))
       throw new Error('Opening balances must use a single canonical entry per customer.');
   }
-  for (const invoice of records.invoices) {
-    const entries = records.ledgerEntries.filter((l) => l.refInvoiceId === invoice.id);
-    const expectedIds = invoice.customerId
-      ? [
-          `invoice_${invoice.id}_debit`,
-          ...(Math.min(invoice.amountPaid, invoice.total) > 0
-            ? [`invoice_${invoice.id}_payment`]
-            : []),
-        ]
-      : [];
-    if (entries.length !== expectedIds.length || entries.some((l) => !expectedIds.includes(l.id)))
-      throw new Error(
-        `Non-canonical ledger entries for ${invoice.invoiceNo}. Recalculate totals before export.`,
-      );
-  }
-  for (const l of records.ledgerEntries)
+  for (const l of records.ledgerEntries) {
+    if (
+      (l.discountAmount || 0) > l.credit ||
+      (l.discountAmount && (l.type !== 'payment' || l.refInvoiceId))
+    )
+      throw new Error('Invalid payment discount.');
     if (!customers.has(l.customerId) || (l.refInvoiceId && !invoices.has(l.refInvoiceId)))
       throw new Error('Orphaned ledger entry in backup.');
+  }
   for (const m of records.stockMovements)
     if (!products.has(m.productId)) throw new Error('Orphaned stock movement in backup.');
   for (const p of records.products) {

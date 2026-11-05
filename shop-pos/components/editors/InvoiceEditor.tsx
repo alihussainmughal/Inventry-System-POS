@@ -4,6 +4,8 @@ import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { toast } from 'sonner';
 import { EditorFrame } from './EditorFrame';
+import { ReturnFields } from '@/components/pos/sale-adjustments';
+import { invoiceBalanceEffect } from '@/lib/calc/returns';
 import { InvoiceFields } from '@/components/pos/invoice-fields';
 import { invoiceSchema, type InvoiceForm } from '@/lib/validators';
 import { saveInvoice, deleteInvoice } from '@/lib/services/invoices';
@@ -42,7 +44,7 @@ export function InvoiceEditor({ record }: { record?: Invoice }) {
       id={record?.id}
       busy={isSubmitting}
       onDelete={record ? () => deleteInvoice(record.id) : undefined}
-      deleteText={`Stock for ${new Set(record?.lines.map((l) => l.productId)).size} products will be restored.${record?.customerId ? ` ${record.customerName}’s balance will decrease by ${formatPKR(record.balanceDue)}.` : ''} This invoice will be removed from revenue and profit reports.`}
+      deleteText={`Stock for ${new Set(record?.lines.map((l) => l.productId)).size} products will be restored.${record?.customerId ? ` ${record.customerName}’s balance will decrease by ${formatPKR(invoiceBalanceEffect(record))}.` : ''} This invoice will be removed from revenue and profit reports.`}
     >
       <form
         id="entity-form"
@@ -63,6 +65,9 @@ export function InvoiceEditor({ record }: { record?: Invoice }) {
               setValue(key, patch[key] as never, { shouldValidate: false });
           }}
         />
+        {record && (
+          <ReturnFields value={values} onChange={(patch) => setValue('returns', patch.returns)} />
+        )}
         {Object.keys(errors).length > 0 && (
           <div className="error-banner">
             {errors.root?.message ||

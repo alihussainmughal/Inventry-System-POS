@@ -1,4 +1,6 @@
 'use client';
+import { BillDiscountFields } from './sale-adjustments';
+import { dateKey, shopDate } from '@/lib/dates';
 import { t } from '@/lib/i18n';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -10,9 +12,10 @@ import {
   ArrowRight,
   Clock3,
   Trash2,
+  Pencil,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { PageHeading, Button, Input, Badge, Empty, Modal, Skeleton } from '@/components/ui';
+import { PageHeading, Button, Input, Field, Badge, Empty, Modal, Skeleton } from '@/components/ui';
 import { useProducts, useShop } from '@/lib/hooks/use-records';
 import { CartLines, CustomerPicker, PaymentFields, productLine } from './invoice-fields';
 import { Receipt } from './receipt';
@@ -53,6 +56,7 @@ export function PosPage() {
   const [showHeld, setShowHeld] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [tendered, setTendered] = useState(false);
+  const cartFormRef = useRef<HTMLFormElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const storageKey = `motorco-held-${user?.uid}`;
   useEffect(() => {
@@ -81,7 +85,7 @@ export function PosPage() {
       (category === 'All parts' || p.category === category) &&
       `${p.name} ${p.sku}`.toLowerCase().includes(search.toLowerCase()),
   );
-  const { subtotal, total } = invoicePreview(cart.lines);
+  const { subtotal, total, error: totalsError } = invoicePreview(cart.lines, cart);
   const effectiveCart = useMemo(
     () => ({
       ...cart,
@@ -90,7 +94,7 @@ export function PosPage() {
     [cart, tendered, total],
   );
   const checkout = useCallback(async () => {
-    if (busy) return;
+    if (busy || !cartFormRef.current?.reportValidity()) return;
     try {
       setBusy(true);
       setSaveError('');
@@ -107,7 +111,7 @@ export function PosPage() {
     const key = (e: KeyboardEvent) => {
       if (e.key === 'F2') {
         e.preventDefault();
-        searchRef.current?.focus();
+        searchRef.current?.focus({ preventScroll: true });
       }
       if (e.key === 'F9' && !receiptId) {
         e.preventDefault();
@@ -129,7 +133,7 @@ export function PosPage() {
       };
     });
     setSearch('');
-    searchRef.current?.focus();
+    searchRef.current?.focus({ preventScroll: true });
   }
   const needed = quantities(cart.lines);
   const shortages = records.filter((p) => (needed[p.id] || 0) > p.stockQty && needed[p.id]);
@@ -209,21 +213,29 @@ export function PosPage() {
             <div className="product-grid">
               {visible.map((p) => (
                 <div className="product-card" key={p.id}>
+                  <button
+                    type="button"
+                    className="product-add-surface"
+                    aria-label={`Add ${p.name} to cart`}
+                    onClick={() => add(p)}
+                  />
                   <div className="product-card-top">
                     <span className="part-art">
                       <Package size={30} strokeWidth={1.3} />
                     </span>
-                    <button
-                      className="add-product"
-                      aria-label={`Add ${p.name} to cart`}
-                      onClick={() => add(p)}
-                    >
+                    <span className="add-product" aria-hidden="true">
                       <Plus size={16} />
-                    </button>
+                    </span>
                   </div>
                   <span className="product-category">{p.category}</span>
-                  <button className="record-link" onClick={() => openEditor('product', p.id)}>
-                    <h3>{p.name}</h3>
+                  <h3>{p.name}</h3>
+                  <button
+                    type="button"
+                    className="product-edit-control icon-btn"
+                    aria-label={`Edit ${p.name}`}
+                    onClick={() => openEditor('product', p.id)}
+                  >
+                    <Pencil size={12} />
                   </button>
                   <small>{p.sku}</small>
                   <div className="product-card-bottom">
@@ -240,7 +252,14 @@ export function PosPage() {
             <Empty title={t.copy.no_matching_products} text="Try a product name or part number." />
           )}
         </section>
-        <aside className="cart panel">
+        <form
+          ref={cartFormRef}
+          className="cart panel"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void checkout();
+          }}
+        >
           <div className="panel-header">
             <h2>
               <ShoppingBag size={17} />
@@ -248,6 +267,7 @@ export function PosPage() {
               <span className="count-pill">{cart.lines.length}</span>
             </h2>
             <Button
+              type="button"
               variant="ghost"
               disabled={!cart.lines.length}
               onClick={() => {
@@ -264,75 +284,103 @@ export function PosPage() {
               {t.copy.hold}
             </Button>
           </div>
-          <div className="cart-customer">
-            <CustomerPicker
-              value={cart.customerId}
-              onChange={(id, name) =>
-                setCart((v) => ({ ...v, customerId: id, customerName: name }))
-              }
-            />
-          </div>
-          {cart.lines.length ? (
-            <CartLines lines={cart.lines} onChange={(lines) => setCart((v) => ({ ...v, lines }))} />
-          ) : (
-            <Empty
-              title={t.copy.your_cart_is_ready}
-              text="Add a product from the left to start a sale."
-            />
-          )}
-          <div className="cart-checkout">
-            {shortages.length > 0 && (
-              <div className="warning-banner">
-                {shortages.map((p) => p.name).join(', ')}
-                {t.copy.will_fall_below_zero}
-                {shop.allowNegativeStock
-                  ? ' Negative stock is allowed.'
-                  : ' Checkout requires more stock.'}
-              </div>
+          <div className="cart-scroll-body">
+            <div className="cart-customer">
+              <Field label="Sale date">
+                <Input
+                  type="date"
+                  required
+                  value={dateKey(cart.date)}
+                  onChange={(e) => {
+                    const date = e.target.value;
+                    if (date) setCart((v) => ({ ...v, date: shopDate(date) }));
+                  }}
+                />
+              </Field>
+              <CustomerPicker
+                value={cart.customerId}
+                onChange={(id, name) =>
+                  setCart((v) => ({ ...v, customerId: id, customerName: name }))
+                }
+              />
+            </div>
+            {cart.lines.length ? (
+              <CartLines
+                lines={cart.lines}
+                onChange={(lines) => setCart((v) => ({ ...v, lines }))}
+              />
+            ) : (
+              <Empty
+                title={t.copy.your_cart_is_ready}
+                text="Add a product from the left to start a sale."
+              />
             )}
-            <div className="invoice-totals">
-              <div>
-                <span>{t.copy.subtotal}</span>
-                <strong>{formatPKR(subtotal)}</strong>
+            <div className="cart-checkout">
+              <BillDiscountFields
+                value={cart}
+                onChange={(patch) => setCart((v) => ({ ...v, ...patch }))}
+              />
+              {totalsError && (
+                <p role="alert" className="error-banner">
+                  {totalsError}
+                </p>
+              )}
+              {shortages.length > 0 && (
+                <div className="warning-banner">
+                  {shortages.map((p) => p.name).join(', ')}
+                  {t.copy.will_fall_below_zero}
+                  {shop.allowNegativeStock
+                    ? ' Negative stock is allowed.'
+                    : ' Checkout requires more stock.'}
+                </div>
+              )}
+              <div className="invoice-totals">
+                <div>
+                  <span>{t.copy.subtotal}</span>
+                  <strong>{formatPKR(subtotal)}</strong>
+                </div>
+                <div>
+                  <span>{t.copy.discount}</span>
+                  <span>
+                    {t.copy.symbol_3}
+                    {formatPKR(subtotal - total)}
+                  </span>
+                </div>
+                <div className="grand-total">
+                  <span>{t.copy.total}</span>
+                  <strong>{formatPKR(total)}</strong>
+                </div>
               </div>
-              <div>
-                <span>{t.copy.discount}</span>
+              <PaymentFields
+                value={effectiveCart}
+                total={total}
+                onChange={(patch) => {
+                  if ('paymentMode' in patch) setTendered(false);
+                  else if ('amountPaid' in patch) setTendered(true);
+                  setCart((v) => ({ ...v, ...patch }));
+                }}
+              />
+              {saveError && (
+                <p className="error-banner" role="alert">
+                  {saveError}
+                </p>
+              )}
+              <Button
+                className="checkout-button"
+                disabled={busy || !cart.lines.length || Boolean(totalsError)}
+                type="submit"
+              >
+                {busy ? 'Completing sale…' : 'Complete sale'}
                 <span>
-                  {t.copy.symbol_3}
-                  {formatPKR(subtotal - total)}
+                  {formatPKR(total)} <ArrowRight size={16} />
                 </span>
-              </div>
-              <div className="grand-total">
-                <span>{t.copy.total}</span>
-                <strong>{formatPKR(total)}</strong>
+              </Button>
+              <div className="checkout-hint">
+                {t.copy.f9_to_checkout_all_changes_saved_together}
               </div>
             </div>
-            <PaymentFields
-              value={effectiveCart}
-              total={total}
-              onChange={(patch) => {
-                if ('amountPaid' in patch) setTendered(true);
-                setCart((v) => ({ ...v, ...patch }));
-              }}
-            />
-            {saveError && (
-              <p className="error-banner" role="alert">
-                {saveError}
-              </p>
-            )}
-            <Button
-              className="checkout-button"
-              disabled={busy || !cart.lines.length}
-              onClick={() => void checkout()}
-            >
-              {busy ? 'Completing sale…' : 'Complete sale'}
-              <span>
-                {formatPKR(total)} <ArrowRight size={16} />
-              </span>
-            </Button>
-            <div className="checkout-hint">{t.copy.f9_to_checkout_all_changes_saved_together}</div>
           </div>
-        </aside>
+        </form>
       </div>
       <Modal
         open={showHeld}

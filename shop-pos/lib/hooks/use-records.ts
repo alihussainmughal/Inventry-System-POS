@@ -22,6 +22,7 @@ interface Options {
   end?: Date;
   customerId?: string;
   entityId?: string;
+  returnPeriod?: string;
   limit?: number;
   direction?: 'asc' | 'desc';
   order?: string;
@@ -39,6 +40,7 @@ export function useRecords<K extends CollectionName>(kind: K, options: Options =
     end = options.end?.getTime(),
     customerId = options.customerId,
     entityId = options.entityId,
+    returnPeriod = options.returnPeriod,
     max = options.limit,
     field =
       options.order ||
@@ -57,7 +59,8 @@ export function useRecords<K extends CollectionName>(kind: K, options: Options =
     if (end !== undefined) constraints.push(where(rangeField, '<', Timestamp.fromMillis(end)));
     if (customerId) constraints.push(where('customerId', '==', customerId));
     if (entityId) constraints.push(where('entityId', '==', entityId));
-    constraints.push(orderBy(field, direction));
+    if (returnPeriod) constraints.push(where('returnPeriods', 'array-contains', returnPeriod));
+    else constraints.push(orderBy(field, direction));
     if (max) constraints.push(limit(max));
     return onSnapshot(
       query(collection(getClient().db, kind), ...constraints),
@@ -69,7 +72,20 @@ export function useRecords<K extends CollectionName>(kind: K, options: Options =
         }),
       (error) => setState({ records: [], loading: false, error: message(error) }),
     );
-  }, [admin, enabled, kind, start, end, customerId, entityId, max, field, direction, rangeField]);
+  }, [
+    admin,
+    enabled,
+    kind,
+    start,
+    end,
+    customerId,
+    entityId,
+    returnPeriod,
+    max,
+    field,
+    direction,
+    rangeField,
+  ]);
   return state;
 }
 export function useRecord<K extends CollectionName>(kind: K, id?: string) {

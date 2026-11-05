@@ -15,10 +15,10 @@ import {
   Users,
   TriangleAlert,
 } from 'lucide-react';
-import { PageHeading, Button, Badge, EditButton, Skeleton } from '@/components/ui';
+import { PageHeading, Button, Badge, EditButton, Skeleton, Input } from '@/components/ui';
 import { useReport } from '@/lib/hooks/use-report';
 import { useRecords, useShop } from '@/lib/hooks/use-records';
-import { dateKey, monthKey, displayDate } from '@/lib/dates';
+import { dateKey, displayDate, shopDate } from '@/lib/dates';
 import { aggregateReport } from '@/lib/calc/reports';
 import { salesMix, paymentModeName } from '@/lib/calc/summaries';
 import { formatPKR } from '@/lib/money';
@@ -27,14 +27,22 @@ import { LoadError } from '@/components/shared/record-utils';
 import { RevenueChart, PaymentChart } from './charts';
 import { ReportDrilldown, type Drill } from './drilldown';
 export function Dashboard() {
-  const data = useReport(monthKey());
+  const [today, setToday] = useState(dateKey);
+  const data = useReport(today.slice(0, 7));
   const shop = useShop();
   const activity = useRecords('auditLogs', { limit: 4 });
   const [drill, setDrill] = useState<Drill | null>(null);
-  const today = dateKey();
+
   const todayInvoices = data.invoices.filter((i) => dateKey(i.date) === today),
     todayExpenses = data.expenses.filter((e) => dateKey(e.date) === today);
-  const metrics = aggregateReport(todayInvoices, todayExpenses, [], data.customers, []);
+  const metrics = aggregateReport(
+    todayInvoices,
+    todayExpenses,
+    [],
+    data.customers,
+    data.ledger.filter((l) => dateKey(l.date) === today),
+    data.returns.filter((r) => dateKey(r.date) === today),
+  );
   const low = data.products.filter((p) => p.isActive && p.stockQty <= p.lowStockThreshold);
   const hour = Number(displayDate(new Date(), 'HH'));
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
@@ -44,7 +52,7 @@ export function Dashboard() {
       <PageHeading
         eyebrow={t.copy.a_little_clarity_for_your_everyday}
         title={`${greeting}, Admin.`}
-        description={`Here’s what’s happening at ${shop.shopName} today.`}
+        description={`Here’s what’s happening at ${shop.shopName} on ${today}.`}
         action={
           <>
             <Button variant="secondary" onClick={() => openEditor('expense')}>
@@ -61,9 +69,16 @@ export function Dashboard() {
       <div className="overview-date">
         <Sun size={14} />
         <span>
-          {t.copy.today}
-          {displayDate(new Date(), 'dd MMMM yyyy')}
+          Selected day:
+          {displayDate(shopDate(today), 'dd MMMM yyyy')}
         </span>
+        <Input
+          type="date"
+          aria-label="Overview date"
+          value={today}
+          onChange={(e) => e.target.value && setToday(e.target.value)}
+          style={{ width: 160 }}
+        />
         <span className="date-line" />
         <Badge tone="green">
           <i className="live-dot" />
@@ -78,21 +93,21 @@ export function Dashboard() {
           <div className="dashboard-metrics">
             {[
               {
-                label: t.copy.today_s_sales,
+                label: 'Sales on selected day',
                 value: formatPKR(metrics.revenue),
-                hint: `${todayInvoices.length} invoices today`,
+                hint: `${todayInvoices.length} invoices on selected day`,
                 icon: TrendingUp,
                 kind: 'revenue',
               },
               {
-                label: t.copy.today_s_net_profit,
+                label: 'Net profit on selected day',
                 value: formatPKR(metrics.netProfit),
                 hint: t.copy.after_product_costs_expenses,
                 icon: Wallet,
                 kind: 'netProfit',
               },
               {
-                label: t.copy.orders_today,
+                label: 'Orders on selected day',
                 value: String(todayInvoices.length).padStart(2, '0'),
                 hint: `${todayInvoices.filter((i) => i.balanceDue === 0).length} paid in full`,
                 icon: ShoppingBag,
@@ -170,21 +185,21 @@ export function Dashboard() {
                     {t.copy.expenses_2}
                   </span>
                 </div>
-                <span className="chart-month">{displayDate(new Date(), 'MMMM yyyy')}</span>
+                <span className="chart-month">{displayDate(shopDate(today), 'MMMM yyyy')}</span>
               </div>
               <RevenueChart data={data.daily} />
             </section>
             <section className="panel">
               <div className="panel-header">
                 <div>
-                  <h2>{t.copy.today_s_sales_mix}</h2>
-                  <p>{t.copy.how_your_customers_are_paying}</p>
+                  <h2>Sales mix on selected day</h2>
+                  <p>Gross invoice sales before returns</p>
                 </div>
                 <button
                   className="icon-btn"
                   aria-label={t.copy.edit_today_s_payment_records}
                   onClick={() =>
-                    setDrill({ kind: 'revenue', title: t.copy.today_s_sales, day: today })
+                    setDrill({ kind: 'revenue', title: 'Sales on selected day', day: today })
                   }
                 >
                   <ArrowUpRight size={16} />
@@ -195,7 +210,7 @@ export function Dashboard() {
                 onSelect={(name) =>
                   setDrill({
                     kind: 'revenue',
-                    title: t.copy.today_s_sales,
+                    title: 'Sales on selected day',
                     day: today,
                     paymentMode: paymentModeName(name),
                   })

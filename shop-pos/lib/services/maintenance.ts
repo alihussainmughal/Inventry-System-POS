@@ -7,7 +7,8 @@ import {
   type ServiceContext,
 } from './core';
 import type { Base, CollectionName, EntityMap, Invoice, LedgerEntry } from '@/lib/types';
-import { invoiceTotals, appliedPayment } from '@/lib/calc/invoices';
+import { invoiceTotals } from '@/lib/calc/invoices';
+import { invoiceLedger, returnPeriods } from '@/lib/calc/returns';
 import { ledgerEffect } from '@/lib/calc/balances';
 export const COLLECTIONS: CollectionName[] = [
   'settings',
@@ -94,11 +95,13 @@ export function maintenanceChanges(kind: MaintenancePlan['kind'], records: ShopS
       for (const invoice of records.invoices) {
         const after: Invoice = {
           ...invoice,
+          ...(invoice.returns?.length ? { returnPeriods: returnPeriods(invoice.returns) } : {}),
           ...invoiceTotals(
             invoice.lines,
             invoice.amountPaid,
             invoice.paymentMode,
             invoice.customerId,
+            invoice,
           ),
         };
         if (changed(invoice, after))
@@ -109,39 +112,9 @@ export function maintenanceChanges(kind: MaintenancePlan['kind'], records: ShopS
             before: invoice,
             after,
           });
-        const debitId = `invoice_${invoice.id}_debit`,
-          paymentId = `invoice_${invoice.id}_payment`;
         const existing = ledger.filter((l) => l.refInvoiceId === invoice.id);
         ledger = ledger.filter((l) => l.refInvoiceId !== invoice.id);
-        const desired: LedgerEntry[] = [];
-        if (after.customerId) {
-          const base = {
-            createdAt: invoice.createdAt,
-            updatedAt: invoice.updatedAt,
-            customerId: after.customerId,
-            date: after.date,
-            refInvoiceId: after.id,
-          };
-          desired.push({
-            ...base,
-            id: debitId,
-            type: 'invoice',
-            debit: after.total,
-            credit: 0,
-            mode: null,
-            note: after.invoiceNo,
-          });
-          if (appliedPayment(after) > 0)
-            desired.push({
-              ...base,
-              id: paymentId,
-              type: 'payment',
-              debit: 0,
-              credit: appliedPayment(after),
-              mode: after.paymentMode === 'raast' ? 'raast' : 'cash',
-              note: `Payment · ${after.invoiceNo}`,
-            });
-        }
+        const desired: LedgerEntry[] = invoiceLedger(after);
         for (const old of existing) {
           if (!desired.some((l) => l.id === old.id))
             changes.push({

@@ -1,5 +1,6 @@
 'use client';
 import { useRecords, useCustomers, useProducts } from './use-records';
+import { reportReturns } from '@/lib/calc/returns';
 import { periodRange } from '@/lib/dates';
 import { aggregateReport, dailyReport, topProducts } from '@/lib/calc/reports';
 export function monthDays(month: string) {
@@ -9,6 +10,8 @@ export function monthDays(month: string) {
 }
 export function useReport(period: string, kind: 'day' | 'month' = 'month') {
   const range = periodRange(period, kind);
+  const returnedInvoices = useRecords('invoices', { returnPeriod: period });
+  const returns = reportReturns(returnedInvoices.records, range.start, range.end);
   const invoices = useRecords('invoices', range),
     expenses = useRecords('expenses', range),
     purchases = useRecords('purchases', range),
@@ -21,9 +24,11 @@ export function useReport(period: string, kind: 'day' | 'month' = 'month') {
     purchases.records,
     customers.records,
     ledger.records,
+    returns,
   );
   return {
     metrics,
+    returns,
     invoices: invoices.records,
     expenses: expenses.records,
     purchases: purchases.records,
@@ -31,6 +36,7 @@ export function useReport(period: string, kind: 'day' | 'month' = 'month') {
     customers: customers.records,
     products: products.records,
     loading:
+      returnedInvoices.loading ||
       invoices.loading ||
       expenses.loading ||
       purchases.loading ||
@@ -38,6 +44,7 @@ export function useReport(period: string, kind: 'day' | 'month' = 'month') {
       customers.loading ||
       products.loading,
     error:
+      returnedInvoices.error ||
       invoices.error ||
       expenses.error ||
       purchases.error ||
@@ -48,8 +55,10 @@ export function useReport(period: string, kind: 'day' | 'month' = 'month') {
       invoices.records,
       expenses.records,
       kind === 'month' ? monthDays(period) : [period],
+      ledger.records,
+      returns,
     ),
-    top: topProducts(invoices.records),
+    top: topProducts(invoices.records, returns),
   };
 }
 export type ReportData = ReturnType<typeof useReport>;

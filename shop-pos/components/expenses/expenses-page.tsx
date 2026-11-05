@@ -6,7 +6,6 @@ import {
   PageHeading,
   Button,
   SearchInput,
-  Input,
   Select,
   EditButton,
   Badge,
@@ -14,14 +13,15 @@ import {
   Skeleton,
 } from '@/components/ui';
 import { useRecords, useDebounced } from '@/lib/hooks/use-records';
-import { monthKey, periodRange, displayDate } from '@/lib/dates';
+import { displayDate } from '@/lib/dates';
 import { formatPKR } from '@/lib/money';
 import { openEditor } from '@/lib/editor-registry';
+import { DateFilter, initialDateFilter, dateFilterRange } from '@/components/shared/date-filter';
 import { Edited, LoadError } from '@/components/shared/record-utils';
 export function ExpensesPage() {
-  const [month, setMonth] = useState(monthKey());
+  const [dateFilter, setDateFilter] = useState(initialDateFilter);
   const [tab, setTab] = useState('expenses');
-  const range = periodRange(month);
+  const range = dateFilterRange(dateFilter);
   const expenses = useRecords('expenses', range);
   const purchases = useRecords('purchases', range);
   const [search, setSearch] = useState('');
@@ -48,12 +48,12 @@ export function ExpensesPage() {
         description={t.copy.stay_on_top_of_running_costs_and_supplier_purchases}
         action={
           <>
-            <Input
-              type="month"
-              aria-label={t.copy.expense_and_purchase_month}
-              value={month}
-              onChange={(e) => e.target.value && setMonth(e.target.value)}
-              className="month-picker"
+            <DateFilter
+              value={dateFilter}
+              onChange={(v) => {
+                setDateFilter(v);
+                setCount(25);
+              }}
             />
             <Button onClick={() => openEditor(tab === 'expenses' ? 'expense' : 'purchase')}>
               <Plus size={15} />
@@ -71,7 +71,7 @@ export function ExpensesPage() {
             <small>{t.copy.operating_expenses}</small>
             <strong>
               {formatPKR(totalExpenses)}
-              <span>{t.copy.this_month_excludes_inventory_purchases}</span>
+              <span>Selected period · excludes stock purchases</span>
             </strong>
           </div>
         </div>
@@ -83,7 +83,7 @@ export function ExpensesPage() {
             <small>{t.copy.inventory_purchases}</small>
             <strong>
               {formatPKR(totalPurchases)}
-              <span>{t.copy.this_month_s_purchase_total}</span>
+              <span>Selected period</span>
             </strong>
           </div>
         </div>
@@ -95,7 +95,7 @@ export function ExpensesPage() {
             <small>{t.copy.supplier_outstanding}</small>
             <strong>
               {formatPKR(outstanding)}
-              <span>{t.copy.on_purchases_in_this_month}</span>
+              <span>On purchases in this period</span>
             </strong>
           </div>
         </div>
@@ -136,7 +136,7 @@ export function ExpensesPage() {
             </Select>
           )}
           <div className="spacer" />
-          <span className="muted text-xs">{month}</span>
+          <span className="muted text-xs">Selected period</span>
         </div>
         {expenses.loading || purchases.loading ? (
           <Skeleton />
@@ -189,7 +189,7 @@ export function ExpensesPage() {
             </div>
           ) : (
             <Empty
-              title={t.copy.no_expenses_in_this_month}
+              title="No expenses in this period"
               text="Record rent, utilities and other running costs."
             />
           )
@@ -256,7 +256,7 @@ export function ExpensesPage() {
           </div>
         ) : (
           <Empty
-            title={t.copy.no_purchases_in_this_month}
+            title="No purchases in this period"
             text="Add a supplier purchase to receive stock and track amounts owed."
           />
         )}
@@ -276,7 +276,7 @@ export function ExpensesPage() {
         <section className="expense-breakdown panel">
           <div className="panel-header">
             <h2>{t.copy.spending_by_category}</h2>
-            <span className="muted text-xs">{month}</span>
+            <span className="muted text-xs">Selected period</span>
           </div>
           <div className="category-breakdown">
             {categories.map((c) => {

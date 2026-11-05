@@ -1,4 +1,5 @@
 'use client';
+import { BillDiscountFields } from './sale-adjustments';
 import { t } from '@/lib/i18n';
 import { Plus, Minus, Trash2, ChevronDown, UserPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -91,16 +92,44 @@ export function CartLines({
               </div>
               <strong>{formatPKR(total)}</strong>
             </div>
+            <div className="sale-line-pricing">
+              <Field label="Sale price / unit">
+                <MoneyInput
+                  label={`Sale price for ${line.name}`}
+                  value={line.unitPrice}
+                  onChange={(v) => update(index, { unitPrice: v })}
+                />
+              </Field>
+              <Field label="Line discount">
+                <MoneyInput
+                  label={`Discount for ${line.name}`}
+                  value={
+                    line.discountType === 'amount'
+                      ? line.discountValue
+                      : Math.round((line.qty * line.unitPrice * line.discountValue) / 100)
+                  }
+                  onChange={(v) => update(index, { discountType: 'amount', discountValue: v })}
+                />
+              </Field>
+            </div>
             <details open={expanded || undefined} className="line-details">
               <summary>
-                {t.copy.edit_price_discount_cost}
-                <ChevronDown size={11} />
+                Discount % & cost <ChevronDown size={11} />
               </summary>
               <div className="form-grid">
-                <Field label={t.copy.unit_price}>
-                  <MoneyInput
-                    value={line.unitPrice}
-                    onChange={(v) => update(index, { unitPrice: v })}
+                <Field label="Discount percent">
+                  <Input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="0.01"
+                    value={line.discountType === 'percent' ? line.discountValue : ''}
+                    onChange={(e) =>
+                      update(index, {
+                        discountType: 'percent',
+                        discountValue: Number(e.target.value),
+                      })
+                    }
                   />
                 </Field>
                 <Field label={t.copy.cost_snapshot}>
@@ -108,37 +137,6 @@ export function CartLines({
                     value={line.costPrice}
                     onChange={(v) => update(index, { costPrice: v })}
                   />
-                </Field>
-                <Field label={t.copy.discount_type}>
-                  <Select
-                    value={line.discountType}
-                    onChange={(e) =>
-                      update(index, {
-                        discountType: e.target.value as 'amount' | 'percent',
-                        discountValue: 0,
-                      })
-                    }
-                  >
-                    <option value="amount">{t.copy.fixed_rs}</option>
-                    <option value="percent">{t.copy.percent}</option>
-                  </Select>
-                </Field>
-                <Field label={t.copy.line_discount}>
-                  {line.discountType === 'amount' ? (
-                    <MoneyInput
-                      value={line.discountValue}
-                      onChange={(v) => update(index, { discountValue: v })}
-                    />
-                  ) : (
-                    <Input
-                      type="number"
-                      min="0"
-                      max="100"
-                      step="0.01"
-                      value={line.discountValue}
-                      onChange={(e) => update(index, { discountValue: Number(e.target.value) })}
-                    />
-                  )}
                 </Field>
               </div>
             </details>
@@ -252,7 +250,7 @@ export function InvoiceFields({
   onChange: (patch: Partial<InvoiceForm>) => void;
 }) {
   const { records } = useProducts();
-  const { subtotal, total } = invoicePreview(value.lines);
+  const { subtotal, total, error } = invoicePreview(value.lines, value);
   return (
     <div className="form-stack">
       <Field label={t.copy.invoice_date}>
@@ -306,6 +304,12 @@ export function InvoiceFields({
           <strong>{formatPKR(total)}</strong>
         </div>
       </div>
+      <BillDiscountFields value={value} onChange={onChange} />
+      {error && (
+        <p className="error-banner" role="alert">
+          {error}
+        </p>
+      )}
       <PaymentFields value={value} onChange={onChange} total={total} />
       <Field label={t.copy.note}>
         <textarea

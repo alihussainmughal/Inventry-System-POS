@@ -37,7 +37,7 @@ export function ReportsPage() {
       label: t.copy.sales_revenue,
       value: m.revenue,
       icon: TrendingUp,
-      hint: `${data.invoices.length} invoices · after discounts`,
+      hint: `${data.invoices.length} invoices · net of returns & discounts`,
     },
     {
       key: 'cogs',
@@ -205,7 +205,7 @@ export function ReportsPage() {
               <div className="panel-header">
                 <div>
                   <h2>{t.copy.sales_by_payment_mode}</h2>
-                  <p>{t.copy.invoice_revenue_split}</p>
+                  <p>Gross invoice sales before returns</p>
                 </div>
               </div>
               <PaymentChart
@@ -237,6 +237,8 @@ export function ReportsPage() {
               },
               { label: t.copy.credit_given, value: m.creditGiven, kind: 'credit' },
               { label: t.copy.payments_received, value: m.paymentsReceived, kind: 'payments' },
+              { label: 'Sales returns', value: m.returnsTotal, kind: 'returns' },
+              { label: 'Payment discounts', value: m.paymentDiscounts, kind: 'discounts' },
             ].map((c) => (
               <button
                 key={c.label}
@@ -262,7 +264,7 @@ export function ReportsPage() {
               <div className="panel-header">
                 <div>
                   <h2>{t.copy.top_selling_products}</h2>
-                  <p>{t.copy.ranked_by_sales_revenue}</p>
+                  <p>Net item sales after returns</p>
                 </div>
                 <Badge>{t.copy.top_5}</Badge>
               </div>
