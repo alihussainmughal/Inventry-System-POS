@@ -1,4 +1,5 @@
 'use client';
+import { displayShopName } from '@/lib/brand';
 import { useEffect, useState } from 'react';
 import { collection, doc, onSnapshot, query } from 'firebase/firestore';
 import { localMode, where, orderBy, limit, type Constraint } from '@/lib/local/protocol';
@@ -144,7 +145,8 @@ export const useCustomers = () => useRecords('customers');
 export const useInvoices = (options: Options = { limit: 100 }) => useRecords('invoices', options);
 export function useShop() {
   const { record } = useRecord('settings', 'shop');
-  return record || DEFAULT_SHOP;
+  const shop = record || DEFAULT_SHOP;
+  return { ...shop, shopName: displayShopName(shop.shopName) };
 }
 export function useDebounced<T>(value: T, delay = 180) {
   const [debounced, setDebounced] = useState(value);

@@ -1,4 +1,4 @@
-# Motor & Co. — Application source
+# Auto Zone — Application source
 
 The complete setup and operating guide is in the **[repository README](../README.md)**.
 

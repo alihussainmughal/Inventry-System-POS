@@ -31,15 +31,17 @@ export function CartLines({
   lines,
   onChange,
   expanded = false,
+  compact = false,
 }: {
   lines: InvoiceLine[];
   onChange: (v: InvoiceLine[]) => void;
   expanded?: boolean;
+  compact?: boolean;
 }) {
   const update = (index: number, patch: Partial<InvoiceLine>) =>
     onChange(lines.map((l, i) => (i === index ? { ...l, ...patch } : l)));
   return (
-    <div className="cart-lines">
+    <div className={`cart-lines ${compact ? 'compact-cart-lines' : ''}`}>
       {lines.map((line, index) => {
         let total = 0;
         try {

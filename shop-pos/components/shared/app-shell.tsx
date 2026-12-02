@@ -91,7 +91,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <X />
         </button>
         <div className="shop-switch">
-          <div className="shop-initial">{t.copy.m}</div>
+          <div className="shop-initial">AZ</div>
           <div>
             <strong>{shop.shopName}</strong>
             <small>{shop.address}</small>

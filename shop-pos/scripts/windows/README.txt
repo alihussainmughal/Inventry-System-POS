@@ -1,8 +1,8 @@
-MOTOR & CO. — STANDALONE WINDOWS PC EDITION
+AUTO ZONE — STANDALONE WINDOWS PC EDITION
 Windows 10 / 11, 64-bit (Intel or AMD). Not Windows 7 or ARM64.
 
 START YOUR SHOP
-1. Right-click MotorCo-POS-Windows-x64.zip and choose Extract All.
+1. Right-click AutoZone-POS-Windows-x64.zip and choose Extract All.
 2. Move the extracted folder somewhere permanent, such as Documents\Shop POS.
 3. Open Start Shop.cmd. Your default browser opens the shop.
 4. On the first run, create your owner email and password (10+ characters).
@@ -18,6 +18,12 @@ Start Shop also reopens an already running shop. Closing the browser does not
 stop the shop. Use Stop Shop.cmd when finished. After restarting Windows,
 open Start Shop.cmd again. A shortcut to Start Shop.cmd may be placed on Desktop.
 Run it as your normal Windows user; administrator rights are not required.
+
+UPDATING FROM MOTOR & CO.
+Run Backup Shop and Stop Shop in the old folder first. Extract this Auto Zone
+version into a new folder and run Start Shop under the same Windows account.
+The existing MotorCoShopPOS data folder is retained so your records and login
+continue working. Do not delete that folder after updating.
 
 YOUR SAVED DATA
 Data is separate from the app folder:

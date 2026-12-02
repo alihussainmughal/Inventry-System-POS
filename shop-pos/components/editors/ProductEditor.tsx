@@ -47,9 +47,9 @@ export function ProductEditor({ record }: { record?: Product }) {
       }
       id={record?.id}
       busy={isSubmitting}
-      onDelete={record ? () => hideProduct(record.id) : undefined}
-      deleteLabel="Hide product"
-      deleteText="This product will be hidden from new sales. Existing invoices, stock movements and reports stay readable. You can restore it by enabling Active."
+      onDelete={record ? () => hideProduct(record.id, undefined, initialVersion) : undefined}
+      deleteLabel="Delete item"
+      deleteText="Delete this item from inventory and POS. Past invoices and stock history are kept. Use Show deleted items and enable Active to restore it."
     >
       <form
         id="entity-form"

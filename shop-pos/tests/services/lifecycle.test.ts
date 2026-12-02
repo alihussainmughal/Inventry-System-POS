@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import type { CollectionName, Base } from '@/lib/types';
 import { readFileSync } from 'node:fs';
 import type { Firestore } from 'firebase/firestore';
-import { saveProduct, hideProduct } from '@/lib/services/products';
+import { saveProduct, hideProduct, importProducts } from '@/lib/services/products';
 import { listRecords, type ServiceContext } from '@/lib/services/core';
 let env: RulesTestEnvironment, ctx: ServiceContext;
 let store: LocalStore | undefined, directory: string;
@@ -65,6 +65,61 @@ const product = {
   isActive: true,
 };
 describe('atomic inventory services', () => {
+  it('rejects duplicate SKU and name/category variants, including deleted products', async () => {
+    const p = await saveProduct(product, undefined, ctx);
+    await expect(
+      saveProduct({ ...product, name: 'Another item', sku: ' flt-1 ' }, undefined, ctx),
+    ).rejects.toThrow('Duplicate item');
+    await expect(
+      saveProduct(
+        { ...product, name: ' OIL   FILTER ', category: 'filters', sku: 'OTHER' },
+        undefined,
+        ctx,
+      ),
+    ).rejects.toThrow('Duplicate item');
+    await saveProduct({ ...p, salePrice: 90000 }, p.id, ctx);
+    await hideProduct(p.id, ctx);
+    await expect(saveProduct(product, undefined, ctx)).rejects.toThrow('Show deleted items');
+    const hidden = (await listRecords(ctx, 'products'))[0];
+    await saveProduct({ ...hidden, isActive: true }, p.id, ctx);
+    expect(await listRecords(ctx, 'products')).toHaveLength(1);
+    expect((await listRecords(ctx, 'products'))[0].isActive).toBe(true);
+  });
+  it('rejects a CSV batch atomically when it repeats a row or an existing product', async () => {
+    await expect(importProducts([product, { ...product, sku: 'FLT-2' }], ctx)).rejects.toThrow(
+      'Duplicate item',
+    );
+    expect(await listRecords(ctx, 'products')).toHaveLength(0);
+    expect(await listRecords(ctx, 'stockMovements')).toHaveLength(0);
+    expect(await listRecords(ctx, 'auditLogs')).toHaveLength(0);
+    await saveProduct(product, undefined, ctx);
+    await expect(
+      importProducts([{ ...product, name: 'New part', sku: 'NEW-1' }, product], ctx),
+    ).rejects.toThrow('Duplicate item');
+    expect(await listRecords(ctx, 'products')).toHaveLength(1);
+  });
+  it('serializes concurrent duplicate creation so only one item and opening movement are saved', async () => {
+    const results = await Promise.allSettled([
+      saveProduct(product, undefined, ctx),
+      saveProduct(product, undefined, ctx),
+    ]);
+    expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
+    expect(await listRecords(ctx, 'products')).toHaveLength(1);
+    expect(await listRecords(ctx, 'stockMovements')).toHaveLength(1);
+    expect(await listRecords(ctx, 'auditLogs')).toHaveLength(1);
+  });
+  it('rejects stale deletion and keeps a deleted item’s stock and movements', async () => {
+    const p = await saveProduct(product, undefined, ctx);
+    const edited = await saveProduct({ ...p, stockQty: 17 }, p.id, ctx);
+    await expect(hideProduct(p.id, ctx, p.updatedAt)).rejects.toThrow('changed while');
+    await hideProduct(p.id, ctx, edited.updatedAt);
+    const hidden = (await listRecords(ctx, 'products'))[0];
+    expect(hidden.isActive).toBe(false);
+    expect(hidden.stockQty).toBe(17);
+    expect(
+      (await listRecords(ctx, 'stockMovements')).reduce((sum, m) => sum + m.qtyChange, 0),
+    ).toBe(17);
+  });
   it('keeps stock movements equal to stock and audits every correction', async () => {
     const p = await saveProduct(product, undefined, ctx);
     await saveProduct({ ...p, stockQty: 12, salePrice: 90000 }, p.id, ctx);

@@ -1,4 +1,5 @@
 'use client';
+import { displayShopName } from '@/lib/brand';
 import { useState, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -141,7 +142,13 @@ export function SettingsPage() {
       {loading ? (
         <Skeleton />
       ) : (
-        <ShopSettings key={record?.id || 'shop'} shop={record || DEFAULT_SHOP} />
+        <ShopSettings
+          key={record?.id || 'shop'}
+          shop={{
+            ...(record || DEFAULT_SHOP),
+            shopName: displayShopName((record || DEFAULT_SHOP).shopName),
+          }}
+        />
       )}
       <section className="panel settings-section">
         <div className="panel-header">
@@ -205,7 +212,7 @@ export function SettingsPage() {
                 setBusy('export');
                 const backup = await exportBackup();
                 download(
-                  `motorco-backup-${dateKey()}.json`,
+                  `autozone-backup-${dateKey()}.json`,
                   JSON.stringify(backup, null, 2),
                   'application/json',
                 );

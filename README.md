@@ -1,8 +1,8 @@
-# Inventory System POS — Motor & Co.
+# Auto Zone — Inventory System POS
 
 An admin-only shop management and point-of-sale application for sales, stock, purchases, customer credit, payments, returns, expenses, and reports. The application source is in **[`shop-pos/`](shop-pos/)**.
 
-**[Download the Windows package](https://github.com/alihussainmughal/Inventry-System-POS/releases/latest/download/MotorCo-POS-Windows-x64.zip)** · **[Releases and checksums](https://github.com/alihussainmughal/Inventry-System-POS/releases)** · **[Windows operating guide](shop-pos/scripts/windows/README.txt)**
+**[Published Windows releases](https://github.com/alihussainmughal/Inventry-System-POS/releases)** · **[Releases and checksums](https://github.com/alihussainmughal/Inventry-System-POS/releases)** · **[Windows operating guide](shop-pos/scripts/windows/README.txt)**
 
 The Windows package includes its runtime and local SQLite database engine. Extract it and start the shop; no Node.js installation, npm, Java, Firebase project, or internet connection is required to operate it. Use an installed browser such as Edge, Chrome, or Firefox.
 
@@ -22,11 +22,13 @@ The Windows package includes its runtime and local SQLite database engine. Extra
 
 ## Features
 
-- POS with product/SKU search, barcode input, clickable product cards, separate product/cart scrolling, and held carts.
+- Compact POS: search by product name/SKU or scan a barcode to add items. The product catalog stays hidden until you search; total and Complete sale remain visible while the cart scrolls.
+- Held carts beside Hold, sale date/customer on one row, and compact page headers.
 - Sale date, customer search, optional car number, mileage, and sale notes.
 - Editable sale prices, line discounts, and bill discounts in rupees or percent.
 - Cash, Raast/online, and customer credit payments; receipts for 58 mm, 80 mm, and A4 paper.
-- Inventory quantities, purchase/sale prices, low-stock indicators, categories, and CSV import/export.
+- Inventory quantities, purchase/sale prices, low-stock indicators, category-wise stock cost/sale values, and CSV import/export.
+- Duplicate SKU or same product name/category is blocked on creation and CSV import. Delete removes an item from active inventory/POS while keeping invoices and stock history; use Show deleted items and enable Active to restore it.
 - Purchases with product search, compact item rows, supplier details, and stock/cost updates.
 - Customer statements, outstanding balances, unpaid bills, received payments, and settlement discounts.
 - Item returns that reconcile stock, refunds, customer balances, and dated reports.
@@ -50,7 +52,7 @@ The standalone edition binds to `127.0.0.1`. Separate PCs have separate database
 ### 1. Download and extract
 
 1. Open the repository's [Releases page](https://github.com/alihussainmughal/Inventry-System-POS/releases).
-2. Download **`MotorCo-POS-Windows-x64.zip`** from the release assets. GitHub's automatically generated **Source code** ZIP does not contain the ready-to-run app or bundled runtime.
+2. Use **`AutoZone-POS-Windows-x64.zip`** from a supplied build or release assets (older releases use `MotorCo-POS-Windows-x64.zip`). GitHub's automatically generated **Source code** ZIP does not contain the ready-to-run app or bundled runtime.
 3. Right-click the downloaded ZIP and select **Extract All**.
 4. Keep the extracted folder in a permanent location, for example `C:\ShopPOS`. Do not run the commands from inside the ZIP.
 
@@ -59,10 +61,10 @@ Supported target: **Windows 10 or Windows 11, Intel/AMD 64-bit**. Windows 7, 32-
 Optional checksum verification in PowerShell:
 
 ```powershell
-Get-FileHash "$env:USERPROFILE\Downloads\MotorCo-POS-Windows-x64.zip" -Algorithm SHA256
+Get-FileHash "$env:USERPROFILE\Downloads\AutoZone-POS-Windows-x64.zip" -Algorithm SHA256
 ```
 
-Compare the result with the accompanying `MotorCo-POS-Windows-x64.zip.sha256` release asset.
+Compare the result with the accompanying `AutoZone-POS-Windows-x64.zip.sha256` release asset.
 
 ### 2. Start and create the owner account
 
@@ -98,6 +100,8 @@ The database is stored **outside the application folder**, under the current Win
 ├── backups\
 └── logs\shop.log
 ```
+
+Auto Zone retains this legacy data-folder name so upgrades from Motor & Co. keep existing records and owner accounts.
 
 Paste `%LOCALAPPDATA%\MotorCoShopPOS` into File Explorer's address bar to open it. Continue using the same Windows user account; another account has a separate data folder.
 
@@ -148,22 +152,22 @@ For standalone-PC to standalone-PC migration, install the package on the new PC 
 
 ## Everyday shop workflows
 
-| Task                    | Steps                                                                                                                                                                                                            |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Make a sale             | Open POS, choose the date/customer, click a product card or scan/search its SKU, set quantities/prices/discounts, choose payment, then complete the sale. F2 focuses product search; F9 checks out.              |
-| Add vehicle details     | Enter the optional car number, mileage, and note in Current sale; they appear on the receipt.                                                                                                                    |
-| Start another sale      | Use New sale above the receipt. The top-bar New sale action also starts a fresh cart and holds an unfinished sale. Held carts are stored in the browser.                                                         |
-| Give credit             | Select a registered customer, choose Credit (Udhar), and enter any amount received. Unpaid amounts update the customer's balance.                                                                                |
-| Receive payment         | Open the customer/payment action, enter actual money received, and save. For a settlement discount, enable Settle difference as discount and enter the amount being settled.                                     |
-| See unpaid bills        | Open the customer and use Bills & balances. Payments settle opening/adjustment debt first, then the oldest outstanding bills.                                                                                    |
-| Record a purchase       | Open Expenses & purchases → New purchase. Search by product name/SKU and click a result or press Enter. Repeating a product increases its quantity. Enter costs, supplier, payment, and the stock-update choice. |
-| Return an item          | Edit its invoice → Item returns → Add return. Choose the return date/quantities and any refund, then save. Walk-in returns require a full refund. Stock and ledger entries update together.                      |
-| Correct an older record | Open its editor, review changes, and save. If another edit changed the record, reopen it instead of overwriting the newer version.                                                                               |
-| Filter records          | Use Day, Month, Date range, or All dates where available. The dashboard uses a selected day; reports support daily/monthly views.                                                                                |
-| Adjust inventory        | Edit price/stock cells or the product editor. Product deletion hides the item while preserving history. CSV price fields use rupees.                                                                             |
-| Print a receipt         | Choose 58 mm, 80 mm, or A4, then use the browser print dialog with matching paper settings. Install your printer's Windows driver separately.                                                                    |
-| Review/repair totals    | Open Settings, preview a maintenance repair, review differences, and apply it. Refresh the preview if shop data changes before applying.                                                                         |
-| Search records          | Ctrl/Cmd+K opens the command palette. Load older records when searching historical expenses, purchases, or payments.                                                                                             |
+| Task                    | Steps                                                                                                                                                                                                                               |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Make a sale             | Open POS, choose the date/customer, search a product name/SKU or scan a barcode, select a result or press Enter, set quantities/prices/discounts, choose payment, then complete the sale. F2 focuses product search; F9 checks out. |
+| Add vehicle details     | Enter the optional car number, mileage, and note in Current sale; they appear on the receipt.                                                                                                                                       |
+| Start another sale      | Use New sale above the receipt. The top-bar New sale action also starts a fresh cart and holds an unfinished sale. Held carts are stored in the browser.                                                                            |
+| Give credit             | Select a registered customer, choose Credit (Udhar), and enter any amount received. Unpaid amounts update the customer's balance.                                                                                                   |
+| Receive payment         | Open the customer/payment action, enter actual money received, and save. For a settlement discount, enable Settle difference as discount and enter the amount being settled.                                                        |
+| See unpaid bills        | Open the customer and use Bills & balances. Payments settle opening/adjustment debt first, then the oldest outstanding bills.                                                                                                       |
+| Record a purchase       | Open Expenses & purchases → New purchase. Search by product name/SKU and click a result or press Enter. Repeating a product increases its quantity. Enter costs, supplier, payment, and the stock-update choice.                    |
+| Return an item          | Edit its invoice → Item returns → Add return. Choose the return date/quantities and any refund, then save. Walk-in returns require a full refund. Stock and ledger entries update together.                                         |
+| Correct an older record | Open its editor, review changes, and save. If another edit changed the record, reopen it instead of overwriting the newer version.                                                                                                  |
+| Filter records          | Use Day, Month, Date range, or All dates where available. The dashboard uses a selected day; reports support daily/monthly views.                                                                                                   |
+| Adjust inventory        | Edit price/stock cells or the product editor. Product deletion hides the item while preserving history. CSV price fields use rupees.                                                                                                |
+| Print a receipt         | Choose 58 mm, 80 mm, or A4, then use the browser print dialog with matching paper settings. Install your printer's Windows driver separately.                                                                                       |
+| Review/repair totals    | Open Settings, preview a maintenance repair, review differences, and apply it. Refresh the preview if shop data changes before applying.                                                                                            |
+| Search records          | Ctrl/Cmd+K opens the command palette. Load older records when searching historical expenses, purchases, or payments.                                                                                                                |
 
 ## Developer setup
 
@@ -248,9 +252,9 @@ The builder produces:
 
 ```text
 shop-pos/release/
-├── MotorCo-POS-Windows-x64/
-├── MotorCo-POS-Windows-x64.zip
-└── MotorCo-POS-Windows-x64.zip.sha256
+├── AutoZone-POS-Windows-x64/
+├── AutoZone-POS-Windows-x64.zip
+└── AutoZone-POS-Windows-x64.zip.sha256
 ```
 
 It builds Next.js standalone output, adds static assets, replaces Linux native dependencies with the Windows x64 image runtime, and bundles **Node.js 24.22.1**. It verifies downloaded runtime checksums and includes start/stop/backup/restore scripts, third-party notices, `BUILD-INFO.json`, and per-file `SHA256SUMS.txt`. It excludes environment files and database contents.
@@ -331,13 +335,15 @@ For a built-server smoke test on Linux, use a **new, disposable data directory**
 export SHOP_HOME="$(mktemp -d)"
 export SHOP_PORT=3188
 export SHOP_NO_BROWSER=true
-node release/MotorCo-POS-Windows-x64/launcher.mjs start
+node release/AutoZone-POS-Windows-x64/launcher.mjs start
 SHOP_SMOKE_URL=http://127.0.0.1:3188 npx tsx scripts/smoke-local.ts
-node release/MotorCo-POS-Windows-x64/launcher.mjs stop
-node release/MotorCo-POS-Windows-x64/launcher.mjs start
+node release/AutoZone-POS-Windows-x64/launcher.mjs stop
+node release/AutoZone-POS-Windows-x64/launcher.mjs start
 SHOP_SMOKE_URL=http://127.0.0.1:3188 npx tsx scripts/smoke-local.ts --verify
-node release/MotorCo-POS-Windows-x64/launcher.mjs stop
+node release/AutoZone-POS-Windows-x64/launcher.mjs stop
 ```
+
+**Auto Zone update verified on 2 December 2026 (Asia/Karachi):** 65 automated tests passed (16 unit, 24 local SQLite, 25 Firebase integration). TypeScript, ESLint, both edition builds and Windows ZIP integrity/checksums passed. Browser checks covered search-only POS, repeated items, customer search, editable prices/discounts, receipt/New sale, Hold/Resume, fixed totals at desktop and 390px mobile widths, category values, duplicate rejection and delete/restore. The packaged server was smoke-tested on Linux; native Windows execution remains unverified.
 
 **Verification recorded on 6 November 2026 (Asia/Karachi):** 56 automated tests passed across the three suites; TypeScript, ESLint, and the standalone production build passed. Built-server checks covered setup/login/access controls, purchases, sales, price overrides, discounts, returns, settlements, date filters, JSON restore, and SQLite backup. Browser checks covered login, customer search, product selection, bill discounts, and New Sale. Normal restart, forced-process-stop recovery, and launcher restore were verified on Linux. The Windows runtime checksum and bundled DLL dependencies were inspected, and the ZIP passed integrity checks.
 

@@ -1,7 +1,10 @@
 import { assertCurrent } from './core';
 import { productSchema, type ProductForm } from '@/lib/validators';
+import { assertUniqueProduct, sameProductIdentity } from '@/lib/calc/products';
 import {
   atomic,
+  guarded,
+  listRecords,
   serviceContext,
   newId,
   stamped,
@@ -63,26 +66,49 @@ export async function saveProduct(
 ) {
   const parsed = productSchema.parse(input);
   const ctx = serviceContext(context);
-  return atomic(ctx, async (u) => {
-    if (id) assertCurrent(await u.get('products', id), id, expectedUpdatedAt);
-    return saveInTransaction(u, parsed, id || newId(ctx.db, 'products'));
-  });
+  return guarded(
+    ctx,
+    () => listRecords(ctx, 'products'),
+    async (u, _shop, products) => {
+      const old = id ? await u.get('products', id) : null;
+      if (id) assertCurrent(old, id, expectedUpdatedAt);
+      if (!old || !sameProductIdentity(old, parsed) || (!old.isActive && parsed.isActive))
+        assertUniqueProduct(parsed, products, id);
+      return saveInTransaction(u, parsed, id || newId(ctx.db, 'products'));
+    },
+  );
 }
-export async function hideProduct(id: string, context?: ServiceContext) {
+export async function hideProduct(id: string, context?: ServiceContext, expectedUpdatedAt?: Date) {
   const ctx = serviceContext(context);
   return atomic(ctx, async (u) => {
     const old = await u.get('products', id);
     if (!old) throw new Error('Product no longer exists.');
+    assertCurrent(old, id, expectedUpdatedAt);
+    if (!old.isActive) return;
     const next = { ...old, isActive: false, updatedAt: u.now };
     u.put('products', id, next);
-    u.audit('product', id, old, next, `Hidden ${old.name}; stock and history retained`);
+    u.audit(
+      'product',
+      id,
+      old,
+      next,
+      `Deleted ${old.name} from active inventory; stock and invoice history retained`,
+    );
   });
 }
 export async function importProducts(inputs: ProductForm[], context?: ServiceContext) {
   if (inputs.length > 100) throw new Error('Import up to 100 products at a time.');
   const parsed = inputs.map((input) => productSchema.parse(input));
   const ctx = serviceContext(context);
-  return atomic(ctx, async (u) => {
-    for (const input of parsed) await saveInTransaction(u, input, newId(ctx.db, 'products'));
-  });
+  return guarded(
+    ctx,
+    () => listRecords(ctx, 'products'),
+    async (u, _shop, products) => {
+      const checked = [...products];
+      for (const input of parsed) {
+        assertUniqueProduct(input, checked);
+        checked.push(await saveInTransaction(u, input, newId(ctx.db, 'products')));
+      }
+    },
+  );
 }

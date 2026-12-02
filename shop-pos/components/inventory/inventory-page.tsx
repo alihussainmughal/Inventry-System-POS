@@ -1,6 +1,15 @@
 'use client';
 import { useMemo, useState, useRef } from 'react';
-import { Plus, Download, Upload, Package, TriangleAlert, Boxes, ArrowUpDown } from 'lucide-react';
+import {
+  Plus,
+  Download,
+  Upload,
+  Package,
+  TriangleAlert,
+  Boxes,
+  ArrowUpDown,
+  Trash2,
+} from 'lucide-react';
 import Papa from 'papaparse';
 import { toast } from 'sonner';
 import {
@@ -20,7 +29,8 @@ import { useProducts, useDebounced } from '@/lib/hooks/use-records';
 import { openEditor } from '@/lib/editor-registry';
 import { inventoryValue, marginPercent } from '@/lib/calc/summaries';
 import { formatPKR, rupees, toPaisa } from '@/lib/money';
-import { saveProduct, importProducts } from '@/lib/services/products';
+import { saveProduct, importProducts, hideProduct } from '@/lib/services/products';
+import { categoryValues, normalizeProductText } from '@/lib/calc/products';
 import { productSchema, type ProductForm } from '@/lib/validators';
 import { download, message } from '@/lib/utils';
 import { t } from '@/lib/i18n';
@@ -40,7 +50,7 @@ function InlineValue({
     try {
       setSaving(true);
       const value = money ? toPaisa(draft) : Number(draft);
-      await saveProduct({ ...product, [field]: value }, product.id);
+      await saveProduct({ ...product, [field]: value }, product.id, undefined, product.updatedAt);
       setEditing(false);
       toast.success(t.saved);
     } catch (error) {
@@ -97,9 +107,13 @@ export function InventoryPage() {
   const file = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState<ProductForm[] | null>(null);
   const [importing, setImporting] = useState(false);
+  const [deleting, setDeleting] = useState<Product | null>(null);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState('');
   const active = records.filter((p) => p.isActive);
+  const valuesByCategory = categoryValues(active);
   const lowStock = active.filter((p) => p.stockQty <= p.lowStockThreshold);
-  const categories = [...new Set(records.map((p) => p.category))].sort();
+  const categories = categoryValues(records).map((group) => group.category);
   const filtered = useMemo(
     () =>
       records
@@ -107,7 +121,8 @@ export function InventoryPage() {
           (p) =>
             (hidden || p.isActive) &&
             (!low || p.stockQty <= p.lowStockThreshold) &&
-            (category === 'all' || p.category === category) &&
+            (category === 'all' ||
+              normalizeProductText(p.category) === normalizeProductText(category)) &&
             `${p.name} ${p.sku}`.toLowerCase().includes(term),
         )
         .sort((a, b) =>
@@ -194,15 +209,70 @@ export function InventoryPage() {
             <Package size={19} />
           </span>
           <div>
-            <small>{t.copy.inventory_value_cost}</small>
+            <small>
+              {category === 'all' ? 'Filtered stock value · cost' : `${category} · stock value`}
+            </small>
             <strong>
-              {formatPKR(inventoryValue(active))}
-              <span>{t.copy.at_current_purchase_prices}</span>
+              {formatPKR(inventoryValue(filtered))}
+              <span>{filtered.length} items matching current filters</span>
             </strong>
           </div>
         </div>
       </div>
       <LoadError error={error} />
+      <details className="panel category-value-panel">
+        <summary>
+          Category stock values <span>{valuesByCategory.length} categories · active items</span>
+        </summary>
+        <div className="table-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Items</th>
+                <th>Stock at cost</th>
+                <th>Stock at sale price</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {valuesByCategory.map((group) => (
+                <tr key={group.category}>
+                  <td>
+                    <strong>{group.category}</strong>
+                  </td>
+                  <td>{group.products}</td>
+                  <td>{formatPKR(group.cost)}</td>
+                  <td>{formatPKR(group.retail)}</td>
+                  <td>
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        setCategory(group.category);
+                        setSearch('');
+                        setLow(false);
+                        setHidden(false);
+                        setCount(25);
+                      }}
+                    >
+                      View items
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr>
+                <th>All active stock</th>
+                <th>{active.length}</th>
+                <th>{formatPKR(valuesByCategory.reduce((sum, group) => sum + group.cost, 0))}</th>
+                <th>{formatPKR(valuesByCategory.reduce((sum, group) => sum + group.retail, 0))}</th>
+                <th />
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </details>
       <section className="panel">
         <div className="panel-header">
           <div>
@@ -355,7 +425,7 @@ export function InventoryPage() {
                         }
                       >
                         {!p.isActive
-                          ? 'Hidden'
+                          ? 'Deleted'
                           : p.stockQty <= 0
                             ? 'Out of stock'
                             : p.stockQty <= p.lowStockThreshold
@@ -364,10 +434,25 @@ export function InventoryPage() {
                       </Badge>
                     </td>
                     <td>
-                      <EditButton
-                        label={`Edit ${p.name}`}
-                        onClick={() => openEditor('product', p.id)}
-                      />
+                      <div className="row-actions">
+                        <EditButton
+                          label={`Edit ${p.name}`}
+                          onClick={() => openEditor('product', p.id)}
+                        />
+                        {p.isActive && (
+                          <button
+                            className="icon-btn text-red"
+                            aria-label={`Delete ${p.name}`}
+                            title="Delete item"
+                            onClick={() => {
+                              setDeleting(p);
+                              setDeleteError('');
+                            }}
+                          >
+                            <Trash2 size={15} />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -400,6 +485,48 @@ export function InventoryPage() {
           )}
         </div>
       </section>
+      <Modal
+        open={Boolean(deleting)}
+        onOpenChange={(open) => {
+          if (!open && !deleteBusy) setDeleting(null);
+        }}
+        title="Delete inventory item"
+        description="This removes the item from inventory and POS. Past invoices and stock history are kept. You can restore it from Show deleted items."
+      >
+        <p>
+          <strong>{deleting?.name}</strong> · {deleting?.sku}
+        </p>
+        {deleteError && (
+          <p role="alert" className="error-banner">
+            {deleteError}
+          </p>
+        )}
+        <div className="confirm-actions">
+          <Button variant="secondary" disabled={deleteBusy} onClick={() => setDeleting(null)}>
+            Cancel
+          </Button>
+          <Button
+            variant="danger"
+            disabled={deleteBusy}
+            onClick={async () => {
+              if (!deleting) return;
+              setDeleteBusy(true);
+              setDeleteError('');
+              try {
+                await hideProduct(deleting.id, undefined, deleting.updatedAt);
+                setDeleting(null);
+                toast.success('Item deleted from inventory.');
+              } catch (error) {
+                setDeleteError(message(error));
+              } finally {
+                setDeleteBusy(false);
+              }
+            }}
+          >
+            {deleteBusy ? 'Deleting…' : 'Delete item'}
+          </Button>
+        </div>
+      </Modal>
       <div className="bottom-hint">
         {t.copy.every_stock_correction_is_recorded_your_past_sales_keep_their_ori}
       </div>

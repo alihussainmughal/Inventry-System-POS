@@ -49,7 +49,7 @@ export function LocalLogin() {
             <Wrench size={23} />
           </div>
           <div>
-            <strong>MOTOR &amp; CO.</strong>
+            <strong>Auto Zone</strong>
             <small>LOCAL SHOP MANAGEMENT</small>
           </div>
         </div>

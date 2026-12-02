@@ -161,7 +161,7 @@ export const en = {
     margin: '% margin',
     no_products_found: 'No products found',
     products: ' products',
-    include_hidden: 'Include hidden',
+    include_hidden: 'Show deleted items',
     every_stock_correction_is_recorded_your_past_sales_keep_their_ori:
       'Every stock correction is recorded. Your past sales keep their original prices.',
     review_csv_import: 'Review CSV import',
@@ -373,7 +373,7 @@ export const en = {
     symbol_5: '/',
     new_sale_2: 'New sale ',
     reconnect_to_save_transactions: '. Reconnect to save transactions.',
-    motor_co: 'MOTOR & CO. ',
+    motor_co: 'AUTO ZONE ',
     symbol_6: ' / ',
     your_business_in_view: ' YOUR BUSINESS, IN VIEW.',
     pkr_asia_karachi: ' · PKR · Asia/Karachi',
@@ -455,12 +455,12 @@ export const en = {
     run_the_seed_script_then_use_admin_motorco_test_shopdemo123:
       'Run the seed script, then use admin@motorco.test / ShopDemo123!',
     private_access_shop_administrator_only: 'Private access · Shop administrator only',
-    motor_co_shop_management: 'Motor & Co. | Shop Management',
+    motor_co_shop_management: 'Auto Zone | Shop Management',
     inventory_sales_customer_ledgers_and_a_clear_view_of_your_shop:
       'Inventory, sales, customer ledgers and a clear view of your shop.',
   },
 
-  brand: 'MOTOR & CO.',
+  brand: 'Auto Zone',
   tagline: 'SHOP MANAGEMENT',
   home: 'Overview',
   pos: 'Point of sale',

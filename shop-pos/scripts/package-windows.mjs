@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const release = join(root, 'release');
-const name = 'MotorCo-POS-Windows-x64';
+const name = 'AutoZone-POS-Windows-x64';
 const target = join(release, name),
   cache = join(root, '.windows-cache');
 const runtimeVersion = '24.22.1';
@@ -157,8 +157,8 @@ writeFileSync(
   join(target, 'BUILD-INFO.json'),
   JSON.stringify(
     {
-      app: 'MotorCo POS',
-      version: '1.0.0',
+      app: 'Auto Zone POS',
+      version: '1.1.0',
       platform: 'Windows x64',
       builtAt: new Date().toISOString(),
       node: runtimeVersion,

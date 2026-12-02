@@ -45,7 +45,7 @@ async function handle(request: Request, context: { params: Promise<{ path: strin
       return json({ error: 'Invalid local request.' }, 403);
     const { path } = await context.params;
     if (path[0] === 'health' && request.method === 'GET')
-      return json({ app: 'motorco-local-pos', version: '1.0.0' });
+      return json({ app: 'motorco-local-pos', version: '1.1.0' });
     const db = getStore();
     const token =
       request.headers

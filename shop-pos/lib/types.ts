@@ -156,7 +156,7 @@ export const DEFAULT_SHOP: Shop = {
   id: 'shop',
   createdAt: new Date(0),
   updatedAt: new Date(0),
-  shopName: 'MOTOR & CO.',
+  shopName: 'Auto Zone',
   address: 'Shop 12, Montgomery Road, Lahore',
   phone: '+92 300 1234567',
   invoicePrefix: 'INV',
