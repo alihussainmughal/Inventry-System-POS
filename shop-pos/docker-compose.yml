@@ -1,0 +1,35 @@
+services:
+  emulators:
+    image: node:22-alpine
+    working_dir: /firebase
+    command: 'sh -c "apk add --no-cache openjdk17-jre-headless && npm install -g firebase-tools@14 --quiet && firebase emulators:start --project demo-shop-pos --only auth,firestore"'
+    volumes:
+      - ./firebase.json:/firebase/firebase.json:ro
+      - ./firestore.rules:/firebase/firestore.rules:ro
+      - ./firestore.indexes.json:/firebase/firestore.indexes.json:ro
+      - firebase-tools-cache:/usr/local/lib/node_modules
+    network_mode: host
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:4000"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 120s
+  app:
+    build:
+      context: .
+      args:
+       - NEXT_PUBLIC_USE_EMULATORS=true
+       - NEXT_PUBLIC_EMULATOR_HOST=localhost
+       - NEXT_PUBLIC_FIREBASE_API_KEY=demo-key
+       - NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-shop-pos
+    ports:
+      - "3000:3000"
+    environment:
+      - HOSTNAME=0.0.0.0 
+    depends_on:
+      emulators:
+        condition: service_healthy
+
+volumes:
+  firebase-tools-cache:

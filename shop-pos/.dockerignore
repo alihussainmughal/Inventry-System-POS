@@ -1,0 +1,12 @@
+.git
+node_modules
+.next
+.env*
+!.env.example
+*.tsbuildinfo
+*-debug.log
+coverage
+.firebase
+.emulator-data
+docs
+.github
