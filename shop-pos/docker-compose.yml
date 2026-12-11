@@ -1,3 +1,4 @@
+
 services:
   emulators:
     image: node:22-alpine
@@ -15,22 +16,13 @@ services:
       timeout: 5s
       retries: 20
       start_period: 120s
+
   app:
-    build:
-      context: .
-      args:
-       - NEXT_PUBLIC_USE_EMULATORS=true
-       - NEXT_PUBLIC_EMULATOR_HOST=3.24.216.185
-       - NEXT_PUBLIC_FIREBASE_API_KEY=demo-key
-       - NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=demo-shop-pos.firebaseapp.com
-       - NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=demo-shop-pos.appspot.com
-       - NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=000000000000
-       - NEXT_PUBLIC_FIREBASE_PROJECT_ID=demo-shop-pos
-       - NEXT_PUBLIC_FIREBASE_APP_ID=demo-app
+    image: 216822717716.dkr.ecr.ap-southeast-2.amazonaws.com/autozone:${IMAGE_TAG:-latest}
     ports:
       - "3000:3000"
     environment:
-      - HOSTNAME=0.0.0.0 
+      - HOSTNAME=0.0.0.0
     depends_on:
       emulators:
         condition: service_healthy
