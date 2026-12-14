@@ -117,10 +117,15 @@ export function AppShell({ children }: { children: ReactNode }) {
             <span>{emulatorMode ? 'Local emulator workspace' : 'Your shop, in sync'}</span>
           </div>
           <div className="admin-profile">
-            <div className="avatar">{t.copy.a}</div>
+            <div className="avatar">
+              {(auth.user?.displayName || auth.user?.email || t.copy.a)
+                .trim()
+                .charAt(0)
+                .toUpperCase()}
+            </div>
             <div>
-              <strong>{t.copy.shop_owner}</strong>
-              <small>{t.copy.administrator}</small>
+              <strong>{auth.user?.displayName || t.copy.shop_owner}</strong>
+              <small>{auth.user?.email || t.copy.administrator}</small>
             </div>
             <button
               className="icon-btn"

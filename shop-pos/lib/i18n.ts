@@ -490,6 +490,19 @@ export const en = {
     email: 'Email address',
     password: 'Password',
     submit: 'Sign in to your shop',
+    signIn: 'Sign in',
+    createAccount: 'Create account',
+    createTitle: 'Create an account.',
+    createSubtitle: 'Saved in local Firebase. You must sign in before the shop opens.',
+    name: 'Your name',
+    confirmPassword: 'Confirm password',
+    createSubmit: 'Create account and sign in',
+    signingIn: 'Signing in…',
+    creating: 'Creating account…',
+    signInFailed: 'Sign-in failed. Check your email, password and connection.',
+    localAccountNote:
+      'New accounts are stored in the local Firebase Auth emulator. The seeded owner is still admin@motorco.test / ShopDemo123!.',
+    localOnly: 'Create account saves to local Firebase. Start the emulators, then try again.',
   },
 };
 export const t = en;

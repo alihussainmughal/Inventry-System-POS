@@ -431,14 +431,25 @@ small {
   font-size: 12px;
   font-weight: 600;
 }
+.admin-profile > div {
+  min-width: 0;
+}
 .admin-profile strong {
   display: block;
   font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 132px;
 }
 .admin-profile small {
   color: #9ba4b1;
   display: block;
   font-size: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 132px;
 }
 .admin-profile .icon-btn {
   margin-left: auto;
@@ -994,6 +1005,32 @@ td .subtext {
   display: flex;
   flex-direction: column;
   gap: 20px;
+}
+.login-form form .btn {
+  width: 100%;
+}
+.auth-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin: 0 0 22px;
+  padding: 4px;
+  background: #f3f6fb;
+  border-radius: 8px;
+}
+.auth-switch button {
+  border: 0;
+  background: transparent;
+  border-radius: 6px;
+  min-height: 34px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b788d;
+}
+.auth-switch button.active {
+  background: white;
+  color: var(--blue);
+  box-shadow: 0 1px 2px #1b2a4414;
 }
 .login-form > div > small {
   display: block;
