@@ -35,9 +35,18 @@ export function getClient() {
         : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
   });
   if (emulatorMode) {
-    const host = process.env.NEXT_PUBLIC_EMULATOR_HOST || '127.0.0.1';
-    connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
-    connectFirestoreEmulator(db, host, 8080);
+    const proxy = process.env.NEXT_PUBLIC_EMULATOR_PROXY === 'true';
+    if (proxy && typeof window !== 'undefined') {
+      const port = Number(
+        window.location.port || (window.location.protocol === 'https:' ? 443 : 80),
+      );
+      connectAuthEmulator(auth, window.location.origin, { disableWarnings: true });
+      connectFirestoreEmulator(db, window.location.hostname, port);
+    } else {
+      const host = process.env.NEXT_PUBLIC_EMULATOR_HOST || '127.0.0.1';
+      connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
+      connectFirestoreEmulator(db, host, 8080);
+    }
   }
   client = { auth, db };
   return client;

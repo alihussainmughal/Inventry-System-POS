@@ -91,6 +91,16 @@ jobs:
             NEXT_PUBLIC_FIREBASE_APP_ID=demo-app
             NEXT_PUBLIC_USE_EMULATORS=true
             NEXT_PUBLIC_EMULATOR_HOST=127.0.0.1
+            NEXT_PUBLIC_EMULATOR_PROXY=true
+
+      - name: Build and push emulator image
+        uses: docker/build-push-action@v6
+        with:
+          context: ./shop-pos
+          file: ./shop-pos/Dockerfile.emulators
+          push: true
+          tags: |
+            216822717716.dkr.ecr.ap-southeast-2.amazonaws.com/autozone:emulators-${{ github.sha }}
 
   deploy-to-ecs:
     name: Deploy to ECS Fargate
@@ -116,12 +126,32 @@ jobs:
       - name: Update container image
         run: |
           IMAGE_URI="216822717716.dkr.ecr.ap-southeast-2.amazonaws.com/autozone:ecs-${GITHUB_SHA}"
+          EMULATOR_URI="216822717716.dkr.ecr.ap-southeast-2.amazonaws.com/autozone:emulators-${GITHUB_SHA}"
 
           jq --arg IMAGE "$IMAGE_URI" \
+             --arg EMULATOR "$EMULATOR_URI" \
              --arg CONTAINER "$CONTAINER_NAME" \
-             '.containerDefinitions |= map(
+             '(.containerDefinitions[] | select(.name == $CONTAINER)) as $app
+             | .containerDefinitions |= map(select(.name != "shop-pos-emulators"))
+             | .containerDefinitions += [(
+                 {
+                   name: "shop-pos-emulators",
+                   image: $EMULATOR,
+                   essential: true,
+                   healthCheck: {
+                     command: ["CMD-SHELL", "wget -qO- http://127.0.0.1:4000/ >/dev/null 2>&1 || exit 1"],
+                     interval: 15,
+                     timeout: 5,
+                     retries: 12,
+                     startPeriod: 180
+                   }
+                 }
+                 + (if $app.logConfiguration then {logConfiguration: $app.logConfiguration} else {} end)
+               )]
+             | .containerDefinitions |= map(
                if .name == $CONTAINER
                then .image = $IMAGE
+                    | .dependsOn = [{"containerName":"shop-pos-emulators","condition":"HEALTHY"}]
                else .
                end
              )

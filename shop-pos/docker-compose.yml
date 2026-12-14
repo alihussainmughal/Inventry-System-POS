@@ -19,8 +19,8 @@ services:
 
   app:
     image: 216822717716.dkr.ecr.ap-southeast-2.amazonaws.com/autozone:${IMAGE_TAG:-latest}
-    ports:
-      - "3000:3000"
+    # Share the host network so the app can reach the Auth emulator at 127.0.0.1:9099.
+    network_mode: host
     environment:
       - HOSTNAME=0.0.0.0
     depends_on:

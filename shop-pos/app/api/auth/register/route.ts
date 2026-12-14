@@ -85,7 +85,10 @@ export async function POST(request: Request) {
     const message = error instanceof Error ? error.message : '';
     if (/ECONNREFUSED|ENOTFOUND|fetch failed|emulator/i.test(message)) {
       return NextResponse.json(
-        { error: 'Local Firebase Auth is not running. Start it with npm run dev:emulators.' },
+        {
+          error:
+            'Firebase Auth emulator is not reachable on this server. It must be listening on 127.0.0.1:9099.',
+        },
         { status: 503 },
       );
     }
